@@ -9,7 +9,9 @@ Courtside keeps every task as a GitHub issue, works out its real state from pull
 - **You stay the coach.** Agents write and review code. Only you merge.
 - **Heavy jobs take turns.** `courtside run -- <command>` waits for its turn and for enough free memory.
 
-Runs on macOS and Linux. Windows is not supported yet.
+![The court: running tasks, what needs you, and the bench](docs/screenshots/court-desktop-light.png)
+
+The closer a task is to the basket, the closer it is to being merged. Runs on macOS and Linux. Windows is not supported yet.
 
 ## Install
 
@@ -69,11 +71,14 @@ In Claude Code:
 |---|---|
 | `/courtside:plan <project-id> <goal>` | Splits a goal into small tasks, shows you the plan, and creates the issues once you agree |
 | `/courtside:standup` | What needs you, what is running, what was finished, which projects are idle |
+| `/courtside:next` | What to handle first and which tasks to run next |
 
 In a terminal:
 
 | Command | What it does |
 |---|---|
+| `courtside ui [--port 4455] [--no-open]` | Open the board in your browser |
+| `courtside next` | What to handle first and which tasks to run next |
 | `courtside tasks [--project <id>]` | Tasks of every project |
 | `courtside task check <ref>` | Does the task qualify for Ready? |
 | `courtside task create …` | Create a task in Backlog |
@@ -82,6 +87,7 @@ In a terminal:
 | `courtside standup [--since 24h]` | Summary of all projects |
 | `courtside run -- <command>` | Run a heavy job in turn |
 | `courtside locks` | Who is running and who is waiting |
+| `courtside sync` | Copy reviews from agent-orchestrator (see below) |
 
 `<ref>` is `project-id#12` or `owner/repo#12`. Commands that read accept `--json`. Exit codes: `0` fine, `1` error, `2` wrong usage, `3` the task does not qualify, `75` busy. `run` returns the exit code of your command.
 
@@ -100,11 +106,37 @@ A **foul** is a commit on which checks failed or changes were requested. After `
 
 Reviews are stored as a commit status named `courtside/review`. A new commit therefore always needs a new review.
 
+## The board
+
+`courtside ui` opens three pages: the court (what is happening now), the board (every task by status) and the season (projects over the last 30 days). Click a task for its details, to answer a question, to change its priority or status, or to copy an assignment you can paste into an agent. On the board you can also drag cards, or use their menu with the keyboard.
+
+It follows your system's light or dark theme and refreshes every minute while the page is visible. When GitHub cannot be reached, it keeps showing the last data, says how old it is, and locks changes.
+
+| Board | Task |
+|---|---|
+| ![Tasks by status](docs/screenshots/board-desktop-light.png) | ![A blocked task with its question](docs/screenshots/task-desktop-light.png) |
+
+## agent-orchestrator (experimental)
+
+Courtside can read sessions and reviews from [agent-orchestrator](https://github.com/OrchestratorInc/agent-orchestrator) (AO). **This was written from the source code of AO v0.16.2 and tested with a stand-in. It has never run against the real AO.** It is off by default, and everything else works without AO.
+
+To try it, set this in the config:
+
+```yaml
+ao:
+  enabled: true
+```
+
+- The board shows which agent works on a task. An agent that waits for an answer appears under "Needs you".
+- `courtside sync` copies finished AO reviews to GitHub as `courtside/review`, on the exact commit that was reviewed. It never replaces a result. While the board is open, this also happens after every refresh.
+
 ## Safety
 
 - Courtside writes only to repositories in your config, and it uses your `gh` login. It never reads or stores a token.
 - Issue text becomes instructions for agents, so a task by someone outside the project cannot become Ready.
 - Nothing ever merges for you.
+- The board listens on `127.0.0.1` only. Changes need a random token that is new on every start, so other websites cannot make them.
+- Text from issues is shown as text. HTML in it is never run.
 
 ## Development
 
@@ -112,9 +144,10 @@ Reviews are stored as a commit status named `courtside/review`. A new commit the
 npm ci
 npm run typecheck && npm run lint && npm test
 npm run build      # updates plugin/dist, which is committed
+npm run test:ui    # needs `npx playwright install chromium` once
 ```
 
-`plugin/dist` is part of the plugin, so commit it together with your change. Tests use a fake `gh` and a temporary `COURTSIDE_HOME`. They never touch the network or your real config.
+`plugin/dist` is part of the plugin, so commit it together with your change. To renew the pictures, run `UPDATE_SCREENSHOTS=1 npx playwright test look`. Tests use a fake `gh`, a fake `ao` and a temporary `COURTSIDE_HOME`. They never touch the network or your real config.
 
 The specification is in [docs/SPEC.md](docs/SPEC.md) (Vietnamese).
 
