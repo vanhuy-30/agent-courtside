@@ -9,16 +9,22 @@ export function Dialog({ open, onClose, className, labelledBy, children }: { ope
     if (!open && element?.open) element.close();
   }, [open]);
 
-  // Safari does not know `closedby` yet.
-  const outside = (event: MouseEvent<HTMLDialogElement>): void => {
-    if (event.target !== dialog.current || "closedBy" in HTMLDialogElement.prototype) return;
+  // Safari does not know `closedby` yet. A press that began inside, such as selecting text, must not close.
+  const pressedOutside = useRef(false);
+  const isOutside = (event: MouseEvent<HTMLDialogElement>): boolean => {
+    if (event.target !== dialog.current) return false;
     const box = dialog.current.getBoundingClientRect();
-    const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-    if (!inside) dialog.current.close();
+    return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+  };
+  const press = (event: MouseEvent<HTMLDialogElement>): void => {
+    pressedOutside.current = isOutside(event);
+  };
+  const click = (event: MouseEvent<HTMLDialogElement>): void => {
+    if (!("closedBy" in HTMLDialogElement.prototype) && pressedOutside.current && isOutside(event)) dialog.current?.close();
   };
 
   return (
-    <dialog ref={dialog} className={className} aria-labelledby={labelledBy} onClick={outside} onClose={() => open && onClose()} {...{ closedby: "any" }}>
+    <dialog ref={dialog} className={className} aria-labelledby={labelledBy} onPointerDown={press} onClick={click} onClose={() => open && onClose()} {...{ closedby: "any" }}>
       {open && children}
     </dialog>
   );

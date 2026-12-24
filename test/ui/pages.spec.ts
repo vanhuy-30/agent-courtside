@@ -24,7 +24,7 @@ test("every page is accessible and fits the screen", async ({ open }) => {
 test("a full court stays readable and accessible", async ({ open, page }) => {
   await open("/", { state: crowded() });
   await expect(page.locator(".p")).toHaveCount(16);
-  await expect(page.getByRole("link", { name: "+1 task" })).toHaveAttribute("href", "/board#doing");
+  await expect(page.getByRole("link", { name: "+1 task" })).toHaveAttribute("href", "/board?zone=perimeter");
   await expectAccessible(page);
   const { width } = page.viewportSize() ?? { width: 0 };
   for (const w of width > 1000 ? [1440, 1200, 1081, 1080, 900, 721] : [720, 390, 320]) {
@@ -41,9 +41,32 @@ test("a full court stays readable and accessible", async ({ open, page }) => {
   }
 });
 
+test("+n opens the board with only that zone", async ({ open, page }) => {
+  await open("/", { state: crowded() });
+  await page.getByRole("link", { name: "+1 task" }).click();
+  await expect(page.locator(".card")).toHaveCount(5);
+  await expect(page.locator(".card").first()).toBeInViewport();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Mọi khu vực" }).click();
+  await expect(page.locator(".card")).toHaveCount(17);
+  await expect(page).toHaveURL(/\/board$/);
+});
+
+test("the panel shows a scope exactly as it is written", async ({ open, page }) => {
+  const state = mockupState();
+  const target = state.repos["acme/shop-app"]?.issues[45];
+  if (!target) throw new Error("no issue 45");
+  target.body = body("lib/**/cart/**\n- src/**, test/**\n- **chỉ** đọc\n  dòng nối tiếp\n\n1. một\n2. hai");
+  await open("/?task=acme/shop-app/45", { state });
+  const items = page.locator(".markdown ul").first().getByRole("listitem");
+  await expect(items).toHaveText(["lib/**/cart/**", "src/**, test/**", "chỉ đọc dòng nối tiếp"]);
+  await expect(items.locator("strong")).toHaveText(["chỉ"]);
+  await expect(page.locator(".markdown ol").getByRole("listitem")).toHaveText(["một", "hai"]);
+});
+
 test("issue text is shown as text and only opens web links", async ({ open, page }) => {
   const state = mockupState();
-  const hostile = '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script> [bad](javascript:alert(1)) [good](https://example.com/a) <b>bold</b>';
+  const hostile = '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script> [bad](javascript:alert(1)) [good](https://example.com/a) <b>bold</b> <!-- hidden order -->';
   const target = state.repos["acme/shop-app"]?.issues[45];
   if (!target) throw new Error("no issue 45");
   target.body = body("src/**", { goal: hostile });
@@ -51,6 +74,7 @@ test("issue text is shown as text and only opens web links", async ({ open, page
   await open("/?task=acme/shop-app/45", { state });
   const panel = page.getByRole("dialog");
   await expect(panel.getByText('onerror="window.hacked=1"').first()).toBeVisible();
+  await expect(panel.getByText("<!-- hidden order -->")).toBeVisible();
   await expect(panel.locator("img, script, b")).toHaveCount(0);
   await expect(panel.getByRole("link", { name: "good" })).toHaveAttribute("href", "https://example.com/a");
   expect(await panel.locator("a").evaluateAll((links) => links.filter((a) => !/^https?:/.test((a as HTMLAnchorElement).href)).length)).toBe(0);

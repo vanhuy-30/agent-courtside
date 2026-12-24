@@ -47,7 +47,8 @@ function pullRequestState(task: Task, t: (code: string, params?: Record<string, 
   else if (task.zone === "rim") parts.push(t("ui.need.merge"));
   else if (task.zone === "paint") parts.push(t("ui.need.review"));
   if (task.zone !== "paint" && task.zone !== "rim") parts.push(t(`ci.${pr.ci}`));
-  if (pr.fouls > 0) parts.push(t(pr.fouls === 1 ? "cli.fouls_one" : "cli.fouls", { count: pr.fouls }));
+  else if (pr.ci === "none") parts.push(t("ci.none"));
+  if (pr.fouls > 0) parts.push(t("cli.fouls", { count: pr.fouls }));
   return parts.join(", ");
 }
 

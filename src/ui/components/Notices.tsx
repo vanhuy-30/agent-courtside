@@ -18,7 +18,7 @@ function Command({ text }: { text: string }) {
 /** Everything that is wrong right now, above the page it affects. */
 export function Notices() {
   const { t, message, clock } = useWords();
-  const { state, gone, failure, dismiss } = useBoard();
+  const { state, gone, failures, dismiss } = useBoard();
   const open = openTaskRef(useAddress())?.toLowerCase();
   const { problem, repoProblems, updatedAt } = state;
   const shown = updatedAt ? t("ui.data_from", { time: clock(updatedAt) }) : "";
@@ -45,18 +45,18 @@ export function Notices() {
           </ul>
         </div>
       )}
-      {failure && (open === undefined || failure.ref?.toLowerCase() !== open) && <FailureNotice failure={failure} dismiss={dismiss} />}
+      {failures.filter((f) => f.ref === null || f.ref.toLowerCase() !== open).map((f) => <FailureNotice key={f.ref} failure={f} dismiss={dismiss} />)}
     </>
   );
 }
 
-export function FailureNotice({ failure, dismiss }: { failure: Failure; dismiss: () => void }) {
+export function FailureNotice({ failure, dismiss }: { failure: Failure; dismiss: (ref: string | null) => void }) {
   const { t, message } = useWords();
   return (
     <div className="notice" role="alert">
-      <strong>{t("ui.not_saved")}</strong> {message(failure.detail)}
+      <strong>{failure.ref ? t("ui.not_saved", { ref: failure.ref }) : t("ui.not_refreshed")}</strong> {message(failure.detail)}
       <ul>{failure.reasons.map((r, i) => <li key={i}>{message(r)}</li>)}</ul>
-      <button type="button" className="act" onClick={dismiss}>
+      <button type="button" className="act" onClick={() => dismiss(failure.ref)}>
         {t("ui.dismiss")}
       </button>
     </div>
@@ -81,19 +81,20 @@ export function Setup({ state }: { state: SetupState }) {
   const { t, message } = useWords();
   return (
     <main className="panel guide">
-      <h2>{t(state.error ? "ui.setup.broken" : "ui.setup.title")}</h2>
-      {state.error ? (
+      <h2>{t(`ui.setup.${state.step}`)}</h2>
+      {state.error && (
         <>
           <p>{message(state.error.detail)}</p>
           <ul>{state.error.reasons.map((r, i) => <li key={i}>{message(r)}</li>)}</ul>
         </>
-      ) : (
+      )}
+      {state.step === "config" && (
         <>
           <p>{t("ui.setup.run")}</p>
           <Command text={state.command} />
         </>
       )}
-      <p>{t("ui.setup.edit")}</p>
+      <p>{t(`ui.setup.${state.step}_edit`)}</p>
       <Command text={state.configPath} />
       <p className="muted">{t("ui.setup.auto")}</p>
     </main>

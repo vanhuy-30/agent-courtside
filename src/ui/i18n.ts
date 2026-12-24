@@ -6,7 +6,7 @@ import vi from "./locales/vi.json";
 
 export interface Words {
   language: Language;
-  t: (code: string, params?: Message["params"]) => string;
+  t: ((code: string, params?: Message["params"]) => string) & { has: (code: string) => boolean };
   message: (message: Message) => string;
   /** How long ago, such as "3 phút". */
   since: (date: string) => string;
@@ -20,7 +20,7 @@ export function wordsFor(language: Language): Words {
   const words: Dictionary = language === "vi" ? vi : en;
   return {
     language,
-    t: (code, params) => phrase(words, { code, params }),
+    t: Object.assign((code: string, params?: Message["params"]) => phrase(words, { code, params }), { has: (code: string) => code in words }),
     message: (m) => phrase(words, m),
     since: (date) => duration(words, Date.now() - Date.parse(date)),
     sinceExact: (date) => {

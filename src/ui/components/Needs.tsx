@@ -24,13 +24,13 @@ export function Needs() {
 function NeedLine({ need, task }: { need: Need; task: Task | undefined }) {
   const { t, message, since } = useWords();
   const why = need.kind === "fouls" ? t("ui.need.fouls", { count: task?.pr?.fouls ?? 0 }) : t(`ui.need.${need.kind}`);
-  const checks = task?.pr?.failingChecks ?? [];
+  const causes = [...(task?.pr?.failingChecks.slice(0, 3) ?? []), ...(task?.pr?.review === "changes" ? [t("review.changes")] : [])];
   return (
     <li>
       {task && <Tag task={task} />} <span className="why">{why}</span>
       <p>
         {message(need.detail)}
-        {need.kind === "fouls" && checks.length > 0 && ` (${checks.slice(0, 3).join(", ")})`}
+        {need.kind === "fouls" && causes.length > 0 && ` (${causes.join(", ")})`}
         {task && (need.kind === "review" || need.kind === "stale" || need.kind === "merge") && <span className="muted"> · {since(task.since)}</span>}
       </p>
       {task && <Action need={need} task={task} />}

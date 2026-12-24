@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 
 /**
  * Shows the small part of Markdown that tasks use. Everything becomes a React text node,
- * so HTML in an issue is shown as text. Only http and https links can be opened.
+ * so HTML in an issue is shown as text. That includes comments: the agent will read them too.
+ * Only http and https links can be opened.
  */
 export function Markdown({ text }: { text: string }) {
-  return <div className="markdown">{blocks(text.replace(/<!--[\s\S]*?-->/g, "").replaceAll("\r\n", "\n"))}</div>;
+  return <div className="markdown">{blocks(text.replaceAll("\r\n", "\n"))}</div>;
 }
 
 function blocks(text: string): ReactNode[] {
@@ -30,8 +31,14 @@ function blocks(text: string): ReactNode[] {
       i += 1;
       out.push(<h3 key={key}>{inline(line.replace(/^#+\s+/, ""))}</h3>);
     } else if (LIST.test(line)) {
-      const items = take((l) => LIST.test(l) || (/^\s{2,}\S/.test(l)));
-      out.push(<ul key={key}>{items.map((item, n) => <li key={n}>{listItem(item)}</li>)}</ul>);
+      const number = /^\s*(\d+)[.)]/.exec(line)?.[1];
+      const items: string[] = [];
+      for (const l of take((x) => LIST.test(x) || /^\s{2,}\S/.test(x))) {
+        if (LIST.test(l)) items.push(l.replace(LIST, ""));
+        else items.push(`${items.pop() ?? ""} ${l.trim()}`);
+      }
+      const children = items.map((item, n) => <li key={n}>{listItem(item)}</li>);
+      out.push(number ? <ol key={key} start={Number(number)}>{children}</ol> : <ul key={key}>{children}</ul>);
     } else if (line.trim() === "") i += 1;
     else {
       const paragraph = take((l) => l.trim() !== "" && !LIST.test(l) && !/^(#{1,6}\s|\s*(```|~~~))/.test(l));
@@ -44,7 +51,7 @@ function blocks(text: string): ReactNode[] {
 const LIST = /^\s*(?:[-*+]|\d+[.)])\s+/;
 
 function listItem(line: string): ReactNode {
-  const text = line.replace(LIST, "").trim();
+  const text = line.trim();
   const box = /^\[([ xX])\]\s*/.exec(text);
   if (!box) return inline(text);
   return (
@@ -55,7 +62,8 @@ function listItem(line: string): ReactNode {
   );
 }
 
-const INLINE = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?])/g;
+// "**" beside a slash is part of a path such as "lib/**", not bold text.
+const INLINE = /`([^`]+)`|(?<![/\w*])\*\*(?![\s/])([^*]+)(?<![\s/])\*\*(?![/\w*])|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?])/g;
 
 function inline(text: string): ReactNode[] {
   const out: ReactNode[] = [];

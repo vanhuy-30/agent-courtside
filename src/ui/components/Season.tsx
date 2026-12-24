@@ -16,7 +16,7 @@ export function Season() {
           <thead>
             <tr>
               <th scope="col">{t("ui.season.project")}</th>
-              <th scope="col">Stack</th>
+              <th scope="col">{t("ui.season.stack")}</th>
               {(["backlog", "ready", "doing", "review", "blocked"] as const).map((s) => (
                 <th key={s} scope="col" className="n">
                   {t(`status.${s}`)}

@@ -35,7 +35,7 @@ export function Court() {
             <h3 className="zone" id={`zone-${zone}`} style={{ "--x": `${label}%` } as CSSProperties}>
               {t(`ui.zone.${zone}`)}
               {inZone.length > MAX && (
-                <Link href={zone === "perimeter" ? "/board#doing" : "/board#review"}>{t("ui.court.more", { count: inZone.length - MAX })}</Link>
+                <Link href={`/board?zone=${zone}`}>{t("ui.court.more", { count: inZone.length - MAX })}</Link>
               )}
               <span>{t(`ui.zone.${zone}_hint`)}</span>
             </h3>

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Movable } from "../../core/api.ts";
 import { assignmentSheet } from "../../core/sheet.ts";
 import type { Task } from "../../core/types.ts";
@@ -25,7 +25,7 @@ export function TaskPanel() {
           {t("ui.close")}
         </button>
       </div>
-      {found ? <Details task={board.preview(found)} asking={found.status === "blocked"} /> : <h2 id="task-title">{t(board.state.updatedAt ? "ui.task_missing" : "ui.loading")}</h2>}
+      {found ? <Details task={board.preview(found)} asking={found.status === "blocked"} /> : <h2 id="task-title">{t(board.state.updatedAt ? "ui.task_missing" : board.state.refreshing ? "ui.loading" : "ui.no_data")}</h2>}
     </Dialog>
   );
 }
@@ -36,16 +36,19 @@ function Details({ task, asking }: { task: Task; asking: boolean }) {
   const board = useBoard();
   const agent = board.state.agents[task.ref];
   const skipped = board.state.next.skipped.find((s) => s.ref === task.ref);
+  const title = useRef<HTMLHeadingElement>(null);
   const busy = board.locked || board.pending.has(task.ref);
   return (
     <>
-      <h2 id="task-title">{task.title}</h2>
+      <h2 id="task-title" ref={title} tabIndex={-1}>
+        {task.title}
+      </h2>
       {task.warnings.map((w) => (
         <p key={w.code} className="warning">
           {message(w)}
         </p>
       ))}
-      {board.failure?.ref === task.ref && <FailureNotice failure={board.failure} dismiss={board.dismiss} />}
+      {board.failures.filter((f) => f.ref === task.ref).map((f) => <FailureNotice key={f.ref} failure={f} dismiss={board.dismiss} />)}
       {asking && (
         <section className="blocked">
           <h3>{t("ui.need.blocked")}</h3>
@@ -61,21 +64,21 @@ function Details({ task, asking }: { task: Task; asking: boolean }) {
         <Fact name={t("ui.fact.size")}>{task.size ? task.size.toUpperCase() : t("ui.no_size")}</Fact>
         {task.pr && (
           <>
-            <Fact name="Pull request">
+            <Fact name={t("ui.fact.pr")}>
               <a href={task.pr.url} target="_blank" rel="noreferrer">#{task.pr.number} {task.pr.title}</a>
               {task.pr.isDraft && ` (${t("ui.draft")})`}
             </Fact>
-            <Fact name="CI">
+            <Fact name={t("ui.fact.ci")}>
               {t(`ci.${task.pr.ci}`)}
               {task.pr.failingChecks.length > 0 && `: ${task.pr.failingChecks.join(", ")}`}
             </Fact>
-            <Fact name="Review">{t(`review.${task.pr.review}`)}</Fact>
+            <Fact name={t("ui.fact.review")}>{t(`review.${task.pr.review}`)}</Fact>
             <Fact name={t("ui.fact.fouls")}>{task.pr.fouls}</Fact>
           </>
         )}
         {agent && (
-          <Fact name="Agent">
-            {agent.name} · {agent.status}
+          <Fact name={t("ui.fact.agent")}>
+            {agent.name} · {t.has(`agent.${agent.status}`) ? t(`agent.${agent.status}`) : agent.status}
             {agent.lastActivity && ` · ${t("time.ago", { time: since(agent.lastActivity) })}`}
           </Fact>
         )}
@@ -86,7 +89,7 @@ function Details({ task, asking }: { task: Task; asking: boolean }) {
           {t("ui.open_issue")}
         </a>
       </div>
-      {task.status !== "done" && <Controls task={task} disabled={busy} />}
+      {task.status !== "done" && <Controls task={task} onMoved={() => title.current?.focus()} />}
       {skipped && (
         <section>
           <h3>{t("ui.not_yet")}</h3>
@@ -111,18 +114,27 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
   </div>
 );
 
-function Controls({ task, disabled }: { task: Task; disabled: boolean }) {
+/** While a change is on its way the buttons only look disabled, so the pressed one keeps the focus. */
+function Controls({ task, onMoved }: { task: Task; onMoved: () => void }) {
   const { t } = useWords();
   const board = useBoard();
   const [blocking, setBlocking] = useState(false);
-  // An open pull request decides that a task is in Review. Only Blocked overrides it.
-  const targets: Movable[] = task.status === "review" ? ["blocked"] : (["backlog", "ready", "blocked"] as const).filter((s) => s !== task.status);
+  const saving = board.pending.has(task.ref);
+  const off = { disabled: board.locked, "aria-disabled": saving || undefined };
+  // An open pull request decides that a task is Doing or in Review. Only Blocked overrides it.
+  const targets: Movable[] = task.pr && task.status !== "blocked" ? ["blocked"] : (["backlog", "ready", "blocked"] as const).filter((s) => s !== task.status);
+  const choose = (status: Movable): void => {
+    if (saving) return;
+    if (status === "blocked") return setBlocking(!blocking);
+    void board.move(task.ref, status);
+    onMoved(); // The pressed button goes away.
+  };
   return (
     <div className="controls">
       <div className="row" role="group" aria-label={t("ui.fact.priority")}>
         <span className="muted">{t("ui.fact.priority")}</span>
         {(["p0", "p1", "p2"] as const).map((p) => (
-          <button key={p} type="button" className="act" aria-pressed={task.priority === p} disabled={disabled} onClick={() => task.priority !== p && void board.setPriority(task.ref, p)}>
+          <button key={p} type="button" className="act" aria-pressed={task.priority === p} {...off} onClick={() => !saving && task.priority !== p && void board.setPriority(task.ref, p)}>
             {p.toUpperCase()}
           </button>
         ))}
@@ -130,7 +142,7 @@ function Controls({ task, disabled }: { task: Task; disabled: boolean }) {
       <div className="row" role="group" aria-label={t("ui.move")}>
         <span className="muted">{t("ui.move")}</span>
         {targets.map((s) => (
-          <button key={s} type="button" className="act" disabled={disabled} aria-expanded={s === "blocked" ? blocking : undefined} onClick={() => (s === "blocked" ? setBlocking(!blocking) : void board.move(task.ref, s))}>
+          <button key={s} type="button" className="act" {...off} aria-expanded={s === "blocked" ? blocking : undefined} onClick={() => choose(s)}>
             {t(`status.${s}`)}
           </button>
         ))}
@@ -139,7 +151,7 @@ function Controls({ task, disabled }: { task: Task; disabled: boolean }) {
         <Reason
           label={t("ui.block.label")}
           button={t("ui.block.send")}
-          disabled={disabled}
+          disabled={board.locked || saving}
           cancel={() => setBlocking(false)}
           send={async (text) => {
             const sent = await board.move(task.ref, "blocked", text);

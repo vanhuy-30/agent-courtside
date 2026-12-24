@@ -7762,12 +7762,13 @@ function parseRef(text2, config) {
   return project ? { repo: project.repo, number: Number(byProject[2]) } : null;
 }
 var sameRepo = (a, b) => a.toLowerCase() === b.toLowerCase();
-function dependencyRefs(line, ownRepo) {
+var isRepoRef = (text2) => REPO_REF.test(text2);
+function dependencyRefs(line, ownRepo, projects) {
   const found = [];
-  const pattern = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+)|([A-Za-z0-9-]+\/[\w.-]+)#(\d+)|(?<![\w/])#(\d+)/g;
+  const pattern = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+)|([A-Za-z0-9-]+\/[\w.-]+)#(\d+)|(?<![\w./-])([a-z0-9][a-z0-9-]*)#(\d+)|(?<![\w/])#(\d+)/g;
   for (const m of line.matchAll(pattern)) {
-    const repo = m[1] ?? m[3] ?? ownRepo;
-    found.push(`${repo}#${Number(m[2] ?? m[4] ?? m[5])}`);
+    const repo = m[1] ?? m[3] ?? (m[5] === void 0 ? ownRepo : projects.find((p) => p.id === m[5])?.repo ?? m[5]);
+    found.push(`${repo}#${Number(m[2] ?? m[4] ?? m[6] ?? m[7])}`);
   }
   return found;
 }
@@ -7890,7 +7891,7 @@ var MORE_CONTEXTS = `query MoreContexts($id: ID!, $after: String) {
 }`;
 var COMMENTS = `query BlockedComments($owner: String!, $name: String!, $number: Int!) {
   ${RATE}
-  repository(owner: $owner, name: $name) { issue(number: $number) { comments(last: 50) { nodes { body authorAssociation } } } }
+  repository(owner: $owner, name: $name) { issue(number: $number) { comments(last: 50) { nodes { body authorAssociation createdAt } } } }
 }`;
 function toContext(c) {
   if (c.__typename === "StatusContext") {
@@ -7937,9 +7938,11 @@ async function loadPrDetails(prs) {
     })
   );
 }
+var REASON_BEFORE_LABEL_MS = 2 * 6e4;
 async function loadBlockedReason(issue) {
   const data = await graphql(COMMENTS, { ...split(issue.repo), number: issue.number });
-  const comment2 = nodes(data.repository?.issue?.comments).filter((c) => isTrusted(c.authorAssociation) && c.body.startsWith(BLOCKED_MARK)).at(-1);
+  const blockedAt = Math.max(0, ...issue.labelEvents.filter((e) => e.type === "added" && e.label === label("blocked")).map((e) => Date.parse(e.at)));
+  const comment2 = nodes(data.repository?.issue?.comments).filter((c) => isTrusted(c.authorAssociation) && c.body.startsWith(BLOCKED_MARK) && Date.parse(c.createdAt) >= blockedAt - REASON_BEFORE_LABEL_MS).at(-1);
   issue.blockedReason = comment2 ? comment2.body.slice(BLOCKED_MARK.length).trim().replace(/^\*\*Blocked:\*\*\s*/, "") : null;
 }
 async function addDetails(issues) {
@@ -7998,11 +8001,18 @@ async function createIssue(repo, input) {
   const issue = await rest("POST", `repos/${repo}/issues`, { title: input.title, body: input.body, labels });
   return { number: issue.number, url: issue.html_url };
 }
+async function removeLabel(path) {
+  try {
+    await rest("DELETE", path);
+  } catch (error) {
+    if (!(error instanceof CourtsideError && error.detail.code === "error.not_found")) throw error;
+  }
+}
 async function swapLabel(ref, current, family, next2) {
   const path = `repos/${ref.repo}/issues/${ref.number}/labels`;
   if (!current.includes(label(next2))) await rest("POST", path, { labels: [label(next2)] });
   for (const old of family) {
-    if (old !== next2 && current.includes(label(old))) await rest("DELETE", `${path}/${encodeURIComponent(label(old))}`);
+    if (old !== next2 && current.includes(label(old))) await removeLabel(`${path}/${encodeURIComponent(label(old))}`);
   }
 }
 async function comment(ref, body) {
@@ -8021,13 +8031,14 @@ var inConfig = (repo, projects) => projects.some((p) => sameRepo(p.repo, repo));
 
 // src/cli/setup.ts
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, cpSync, existsSync, readFileSync as readFileSync2, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join as join2 } from "node:path";
+import { chmodSync, copyFileSync, cpSync, existsSync, readdirSync, readFileSync as readFileSync2, realpathSync, renameSync, rmSync, statSync as statSync2, writeFileSync } from "node:fs";
+import { basename, dirname, join as join2 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // src/core/i18n.ts
 function translate(dictionary2, key, params = {}) {
-  return (dictionary2[key] ?? key).replace(/\{(\w+)\}/g, (whole, name) => String(params[name] ?? whole));
+  const one = params["count"] === 1 ? dictionary2[`${key}_one`] : void 0;
+  return (one ?? dictionary2[key] ?? key).replace(/\{(\w+)\}/g, (whole, name) => String(params[name] ?? whole));
 }
 function phrase(dictionary2, { code, params = {} }) {
   const resolved = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, typeof v === "string" && /^(memory|status|review)\.\w+$/.test(v) ? translate(dictionary2, v) : v]));
@@ -8036,7 +8047,7 @@ function phrase(dictionary2, { code, params = {} }) {
 var MINUTE = 6e4;
 function duration(dictionary2, ms) {
   const minutes = Math.max(0, Math.floor(ms / MINUTE));
-  const part = (unit, count) => translate(dictionary2, count === 1 ? `time.${unit}_one` : `time.${unit}`, { count });
+  const part = (unit, count) => translate(dictionary2, `time.${unit}`, { count });
   if (minutes < 1) return translate(dictionary2, "time.moment");
   if (minutes < 60) return part("minutes", minutes);
   const hours = Math.floor(minutes / 60);
@@ -8083,6 +8094,7 @@ var en_default = {
   "memory.unknown": "Unknown",
   "memory.unreadable": "Could not read memory figures: {source}. Ignoring that one.",
   "next.running_full": "All {limit} running slots are taken",
+  "next.fouls_one": "1 foul (failed commit), stop and take a look",
   "next.projects_full": "{limit} projects are already running",
   "next.project_inactive": "The project is off (active: false)",
   "next.review_full": "The review queue is full ({count}/{limit})",
@@ -8092,12 +8104,13 @@ var en_default = {
   "next.overlap": "Shares files with {ref}, which is running",
   "next.blocked": "Blocked: {reason}",
   "next.blocked_no_reason": "Blocked without a reason",
-  "next.fouls": "{count} fouls, stop and take a look",
+  "next.fouls": "{count} fouls (failed commits), stop and take a look",
+  "need.memory_one": "Low memory, 1 heavy job waiting. Close some apps.",
   "need.kind.memory": "Memory",
   "need.kind.blocked": "Blocked",
   "need.kind.agent_input": "Agent waiting",
   "need.kind.merge": "Ready to merge",
-  "need.kind.fouls": "Foul limit",
+  "need.kind.fouls": "Keeps failing",
   "need.kind.review": "Needs review",
   "need.kind.stale": "Standing still",
   "need.memory": "Low memory, {count} heavy jobs waiting. Close some apps.",
@@ -8154,6 +8167,8 @@ var en_default = {
   "run.waiting_memory": "Waiting for memory. Current level: {level}.",
   "run.busy_queue": "The machine is busy. Lock held by: {command} (PID {pid}, since {since}).",
   "run.busy_memory": "The machine is busy. Memory level: {level}, {free}% free.",
+  "run.waiting_memory_queue": "Waiting for memory. Jobs ahead: {count}.",
+  "run.busy_memory_queue": "The machine is busy. Low memory. Jobs ahead: {count}.",
   "run.not_found": "Could not run: {command}",
   "cli.help": "Courtside {version}: manage tasks across projects.\n\nUsage: courtside <command> [options]\n",
   "cli.setup.created": "Created {path}. Open it to add your projects.",
@@ -8173,6 +8188,7 @@ var en_default = {
   "cli.doctor.labels": "{repo}: all cs: labels exist",
   "cli.doctor.labels_missing": "{repo}: {count} labels missing, run init {id}",
   "cli.doctor.bin": "The copy in {path} is up to date",
+  "cli.doctor.bin_unknown": "Found no plugin to compare with the copy in {path}. Run setup from the plugin again",
   "cli.doctor.bin_old": "The copy in {path} is old or missing, run setup again",
   "cli.init.plan": "Changes for {repo}:",
   "cli.init.label": "create label {name}",
@@ -8228,6 +8244,21 @@ var en_default = {
   "cli.help.review": "Record a review result for the task's pull request",
   "cli.help.run": "Run a heavy job in turn, once there is enough memory",
   "cli.help.locks": "Show who holds the lock and who is waiting",
+  "agent.working": "working",
+  "agent.pr_open": "pull request open",
+  "agent.draft": "draft pull request",
+  "agent.ci_failed": "CI failed",
+  "agent.review_pending": "waiting for review",
+  "agent.changes_requested": "changes requested",
+  "agent.commented": "new comments",
+  "agent.approved": "review passed",
+  "agent.mergeable": "ready to merge",
+  "agent.merged": "merged",
+  "agent.needs_input": "asking you",
+  "agent.exited": "exited",
+  "agent.idle": "idle",
+  "agent.terminated": "stopped",
+  "agent.no_signal": "no signal",
   "ui.nav.label": "Pages",
   "ui.nav.court": "Court",
   "ui.nav.board": "Board",
@@ -8248,16 +8279,19 @@ var en_default = {
   "ui.job.running": "running for {time}",
   "ui.job.queue": "waiting its turn for {time}",
   "ui.job.memory": "waiting for memory for {time}",
-  "ui.job.others": "{count} more",
+  "ui.job.others": "{count} more running",
+  "ui.job.waiting": "{count} jobs waiting",
+  "ui.job.waiting_one": "1 job waiting",
   "ui.court.label": "Court: closer to the basket means closer to merge",
   "ui.court.more": "+{count} tasks",
+  "ui.court.more_one": "+1 task",
   "ui.court.empty": "No tasks",
   "ui.zone.perimeter": "Coding",
   "ui.zone.perimeter_hint": "Doing, no open PR",
   "ui.zone.mid": "Being checked",
   "ui.zone.mid_hint": "CI running or needs work",
   "ui.zone.paint": "Needs review",
-  "ui.zone.paint_hint": "CI passed",
+  "ui.zone.paint_hint": "CI passed or no CI",
   "ui.zone.rim": "Ready to merge",
   "ui.zone.rim_hint": "Review passed",
   "ui.needs": "Needs you ({count})",
@@ -8266,7 +8300,8 @@ var en_default = {
   "ui.need.blocked": "Timeout · Blocked",
   "ui.need.agent_input": "Agent asks",
   "ui.need.merge": "Ready to merge",
-  "ui.need.fouls": "{count} fouls, time to look",
+  "ui.need.fouls": "{count} fouls (failed commits), time to look",
+  "ui.need.fouls_one": "1 foul (failed commit), time to look",
   "ui.need.review": "Needs review",
   "ui.need.stale": "Standing still",
   "ui.action.reply": "Reply",
@@ -8283,6 +8318,8 @@ var en_default = {
   "ui.filter.priority": "Filter by priority",
   "ui.filter.all_projects": "All projects",
   "ui.filter.all_priorities": "All priorities",
+  "ui.filter.zone": "Filter by zone on the court",
+  "ui.filter.all_zones": "All zones",
   "ui.done_note": "Last 7 days",
   "ui.no_tasks": "No tasks",
   "ui.move": "Move to",
@@ -8296,7 +8333,8 @@ var en_default = {
   "ui.copy": "Copy",
   "ui.copied": "Copied",
   "ui.copy_failed": "Could not copy",
-  "ui.not_saved": "Not saved.",
+  "ui.not_saved": "{ref} was not saved.",
+  "ui.not_refreshed": "Could not refresh.",
   "ui.data_from": "Showing data from {time}.",
   "ui.no_data": "No data yet.",
   "ui.block.title": "Move {ref} to Blocked",
@@ -8307,7 +8345,11 @@ var en_default = {
   "ui.fact.status": "Status",
   "ui.fact.size": "Size",
   "ui.fact.priority": "Priority",
-  "ui.fact.fouls": "Fouls",
+  "ui.fact.pr": "Pull request",
+  "ui.fact.ci": "CI",
+  "ui.fact.review": "Review",
+  "ui.fact.agent": "Agent",
+  "ui.fact.fouls": "Fouls (failed commits)",
   "ui.draft": "draft",
   "ui.copy_sheet": "Copy assignment",
   "ui.open_issue": "Open on GitHub",
@@ -8315,6 +8357,7 @@ var en_default = {
   "ui.before_ready": "Missing before Ready",
   "ui.task_missing": "This task was not found.",
   "ui.season.project": "Project",
+  "ui.season.stack": "Stack",
   "ui.season.activity": "Last activity",
   "ui.season.never": "never",
   "ui.season.off": "off",
@@ -8322,14 +8365,17 @@ var en_default = {
   "ui.stack.web": "Web",
   "ui.stack.backend": "Backend",
   "ui.stack.other": "Other",
+  "ui.setup.config": "No config yet",
+  "ui.setup.fix": "The config file has errors",
+  "ui.setup.projects": "No projects yet",
+  "ui.setup.config_edit": "Then edit this file to add your projects:",
+  "ui.setup.fix_edit": "Correct this file:",
+  "ui.setup.projects_edit": "Edit this file to add your projects:",
   "ui.empty.title": "No tasks yet",
   "ui.empty.text": "In Claude Code, describe a goal and let it be split into tasks:",
   "ui.empty.goal": "<goal>",
   "ui.empty.init": "For a new project, add the labels and rules first:",
-  "ui.setup.title": "No config yet",
-  "ui.setup.broken": "The config file has errors",
   "ui.setup.run": "Run this in a terminal:",
-  "ui.setup.edit": "Then edit this file to add your projects:",
   "ui.setup.auto": "This page updates by itself once the file is right."
 };
 
@@ -8443,6 +8489,8 @@ var vi_default = {
   "run.waiting_memory": "Đang chờ bộ nhớ. Mức hiện tại: {level}.",
   "run.busy_queue": "Máy bận. Đang giữ khóa: {command} (PID {pid}, từ {since}).",
   "run.busy_memory": "Máy bận. Mức bộ nhớ: {level}, trống {free}%.",
+  "run.waiting_memory_queue": "Đang chờ bộ nhớ, còn {count} việc xếp trước.",
+  "run.busy_memory_queue": "Máy bận. Thiếu bộ nhớ, còn {count} việc xếp trước.",
   "run.not_found": "Không chạy được lệnh: {command}",
   "cli.help": "Courtside {version}: quản lý task của nhiều dự án.\n\nCách dùng: courtside <lệnh> [tùy chọn]\n",
   "cli.setup.created": "Đã tạo {path}. Mở file này để khai báo dự án.",
@@ -8462,6 +8510,7 @@ var vi_default = {
   "cli.doctor.labels": "{repo}: đủ nhãn cs:",
   "cli.doctor.labels_missing": "{repo}: thiếu {count} nhãn, chạy init {id}",
   "cli.doctor.bin": "Bản trong {path} là bản mới",
+  "cli.doctor.bin_unknown": "Không tìm thấy plugin để so với bản trong {path}. Chạy lại setup từ plugin",
   "cli.doctor.bin_old": "Bản trong {path} đã cũ hoặc chưa có, chạy lại setup",
   "cli.init.plan": "Sẽ làm với {repo}:",
   "cli.init.label": "tạo nhãn {name}",
@@ -8517,6 +8566,21 @@ var vi_default = {
   "cli.help.review": "Ghi kết quả review cho PR của task",
   "cli.help.run": "Chạy một việc nặng, lần lượt và khi đủ bộ nhớ",
   "cli.help.locks": "Xem ai đang giữ và ai đang chờ khóa",
+  "agent.working": "đang làm",
+  "agent.pr_open": "đã mở PR",
+  "agent.draft": "PR nháp",
+  "agent.ci_failed": "CI fail",
+  "agent.review_pending": "chờ review",
+  "agent.changes_requested": "bị yêu cầu sửa",
+  "agent.commented": "có nhận xét mới",
+  "agent.approved": "review đạt",
+  "agent.mergeable": "merge được",
+  "agent.merged": "đã merge",
+  "agent.needs_input": "đang hỏi bạn",
+  "agent.exited": "đã thoát",
+  "agent.idle": "đang rảnh",
+  "agent.terminated": "đã dừng",
+  "agent.no_signal": "không có tín hiệu",
   "ui.nav.label": "Màn hình",
   "ui.nav.court": "Sân đấu",
   "ui.nav.board": "Bảng task",
@@ -8537,7 +8601,8 @@ var vi_default = {
   "ui.job.running": "đã chạy {time}",
   "ui.job.queue": "chờ tới lượt {time}",
   "ui.job.memory": "chờ bộ nhớ {time}",
-  "ui.job.others": "{count} việc khác",
+  "ui.job.others": "{count} việc khác đang chạy",
+  "ui.job.waiting": "{count} việc đang chờ",
   "ui.court.label": "Sân: càng gần rổ càng gần merge",
   "ui.court.more": "+{count} task",
   "ui.court.empty": "Không có task",
@@ -8546,7 +8611,7 @@ var vi_default = {
   "ui.zone.mid": "Đang kiểm tra",
   "ui.zone.mid_hint": "CI chạy hoặc cần sửa",
   "ui.zone.paint": "Chờ review",
-  "ui.zone.paint_hint": "CI pass",
+  "ui.zone.paint_hint": "CI pass/không CI",
   "ui.zone.rim": "Chờ merge",
   "ui.zone.rim_hint": "Review đạt",
   "ui.needs": "Cần bạn ({count})",
@@ -8572,6 +8637,8 @@ var vi_default = {
   "ui.filter.priority": "Lọc theo ưu tiên",
   "ui.filter.all_projects": "Mọi dự án",
   "ui.filter.all_priorities": "Mọi ưu tiên",
+  "ui.filter.zone": "Lọc theo khu vực trên sân",
+  "ui.filter.all_zones": "Mọi khu vực",
   "ui.done_note": "7 ngày gần nhất",
   "ui.no_tasks": "Không có task",
   "ui.move": "Chuyển sang",
@@ -8585,7 +8652,8 @@ var vi_default = {
   "ui.copy": "Chép",
   "ui.copied": "Đã chép",
   "ui.copy_failed": "Không chép được",
-  "ui.not_saved": "Chưa lưu được.",
+  "ui.not_saved": "Chưa lưu được {ref}.",
+  "ui.not_refreshed": "Chưa cập nhật được.",
   "ui.data_from": "Đang hiện dữ liệu lúc {time}.",
   "ui.no_data": "Chưa có dữ liệu.",
   "ui.block.title": "Chuyển {ref} sang Blocked",
@@ -8596,6 +8664,10 @@ var vi_default = {
   "ui.fact.status": "Trạng thái",
   "ui.fact.size": "Cỡ",
   "ui.fact.priority": "Ưu tiên",
+  "ui.fact.pr": "Pull request",
+  "ui.fact.ci": "CI",
+  "ui.fact.review": "Review",
+  "ui.fact.agent": "Agent",
   "ui.fact.fouls": "Lỗi",
   "ui.draft": "bản nháp",
   "ui.copy_sheet": "Chép phiếu giao việc",
@@ -8604,6 +8676,7 @@ var vi_default = {
   "ui.before_ready": "Còn thiếu để sang Ready",
   "ui.task_missing": "Không tìm thấy task này.",
   "ui.season.project": "Dự án",
+  "ui.season.stack": "Stack",
   "ui.season.activity": "Hoạt động gần nhất",
   "ui.season.never": "chưa có",
   "ui.season.off": "đang tắt",
@@ -8611,14 +8684,17 @@ var vi_default = {
   "ui.stack.web": "Web",
   "ui.stack.backend": "Backend",
   "ui.stack.other": "Khác",
+  "ui.setup.config": "Chưa có cấu hình",
+  "ui.setup.fix": "File cấu hình có lỗi",
+  "ui.setup.projects": "Chưa có dự án nào",
+  "ui.setup.config_edit": "Rồi sửa file này để khai báo dự án của bạn:",
+  "ui.setup.fix_edit": "Sửa lại file này:",
+  "ui.setup.projects_edit": "Sửa file này để khai báo dự án của bạn:",
   "ui.empty.title": "Chưa có task nào",
   "ui.empty.text": "Trong Claude Code, nêu mục tiêu để chia thành task:",
   "ui.empty.goal": "<mục tiêu>",
   "ui.empty.init": "Dự án mới thì chuẩn bị nhãn và luật trước:",
-  "ui.setup.title": "Chưa có cấu hình",
-  "ui.setup.broken": "File cấu hình có lỗi",
   "ui.setup.run": "Chạy lệnh này trong terminal:",
-  "ui.setup.edit": "Rồi sửa file này để khai báo dự án của bạn:",
   "ui.setup.auto": "Trang này tự cập nhật khi file đúng."
 };
 
@@ -8640,12 +8716,26 @@ var plain = (text2) => text2.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/
 // src/cli/setup.ts
 var programPath = () => fileURLToPath(import.meta.url);
 var hash = (path) => existsSync(path) ? createHash("sha256").update(readFileSync2(path)).digest("hex") : null;
-var installedIsCurrent = () => hash(join2(binDir(), "courtside.mjs")) === hash(programPath());
+var runsFromBin = () => existsSync(binDir()) && dirname(programPath()) === realpathSync(binDir());
+var sourceNote = () => join2(binDir(), "source.txt");
+function pluginProgram() {
+  if (!runsFromBin()) return programPath();
+  if (!existsSync(sourceNote())) return null;
+  const noted = readFileSync2(sourceNote(), "utf8").trim();
+  const versions = dirname(dirname(dirname(noted)));
+  if (!existsSync(versions)) return null;
+  const found = readdirSync(versions).map((v) => join2(versions, v, basename(dirname(noted)), basename(noted))).filter((p) => existsSync(p)).map((path) => ({ path, at: statSync2(path).mtimeMs }));
+  return found.sort((a, b) => b.at - a.at)[0]?.path ?? null;
+}
+function installedIsCurrent() {
+  const plugin = pluginProgram();
+  return plugin === null ? null : hash(join2(binDir(), "courtside.mjs")) === hash(plugin);
+}
 var quote = (path) => `'${path.replaceAll("'", `'\\''`)}'`;
-var launcher = () => `#!/bin/sh
+var launcher = (program) => `#!/bin/sh
 node=${quote(process.execPath)}
 [ -x "$node" ] || node=node
-exec "$node" "$(dirname "$0")/courtside.mjs" "$@"
+exec "$node" ${quote(program)} "$@"
 `;
 function replaceFile(target, write) {
   const temporary = `${target}.${process.pid}.tmp`;
@@ -8661,16 +8751,20 @@ function setup() {
   }
   const bin = ensureDir(binDir());
   const program = programPath();
-  if (dirname(program) !== bin) {
+  if (!runsFromBin()) {
     replaceFile(join2(bin, "courtside.mjs"), (t) => copyFileSync(program, t));
     const ui2 = join2(dirname(program), "ui");
     if (existsSync(ui2)) {
+      const fresh = join2(bin, `ui.${process.pid}.tmp`);
+      cpSync(ui2, fresh, { recursive: true });
       rmSync(join2(bin, "ui"), { recursive: true, force: true });
-      cpSync(ui2, join2(bin, "ui"), { recursive: true });
+      renameSync(fresh, join2(bin, "ui"));
     }
+    writeFileSync(sourceNote(), `${program}
+`);
   }
   replaceFile(join2(bin, "courtside"), (t) => {
-    writeFileSync(t, launcher());
+    writeFileSync(t, launcher(join2(bin, "courtside.mjs")));
     chmodSync(t, 493);
   });
   print(say("cli.setup.installed", { path: join2(bin, "courtside") }));
@@ -8717,7 +8811,9 @@ async function doctor(json) {
     const reasons = error instanceof CourtsideError ? error.reasons : [];
     checks.push({ level: "error", message: { code: "cli.doctor.config", params: { path: configPath() } }, detail: [toMessage(error), ...reasons] });
   }
-  checks.push(installedIsCurrent() ? { level: "ok", message: { code: "cli.doctor.bin", params: { path: binDir() } } } : { level: "warning", message: { code: "cli.doctor.bin_old", params: { path: binDir() } } });
+  const current = installedIsCurrent();
+  const code = current === null ? "cli.doctor.bin_unknown" : current ? "cli.doctor.bin" : "cli.doctor.bin_old";
+  checks.push({ level: current ? "ok" : "warning", message: { code, params: { path: binDir() } } });
   const ok = checks.every((c) => c.level !== "error");
   if (json) printJson({ ok, checks: checks.map((c) => ({ level: c.level, code: c.message.code, message: sayMessage(c.message), detail: (c.detail ?? []).map(sayMessage) })) });
   else
@@ -8775,68 +8871,6 @@ function scopesOverlap(a, b) {
   return a.some((x) => b.some((y) => patternsOverlap(x, y)));
 }
 
-// src/core/next.ts
-var taskKey = (t) => refKey(t.repo, t.number);
-var keyOf = (ref) => ref.toLowerCase();
-var PRIORITY = { p0: 0, p1: 1, p2: 2 };
-var SIZE = { s: 0, m: 1, l: 2 };
-function readyOrder(config) {
-  const rank = (t) => config.projects.find((p) => p.id === t.projectId)?.priority ?? Infinity;
-  const size = (t) => t.size ? SIZE[t.size] : 3;
-  return (a, b) => PRIORITY[a.priority] - PRIORITY[b.priority] || // Equal ranks give 0, including Infinity - Infinity = NaN.
-  rank(a) - rank(b) || size(a) - size(b) || Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.number - b.number;
-}
-function runningProjects(tasks2) {
-  return new Set(tasks2.filter((t) => t.running).map((t) => t.projectId));
-}
-function capacityProblems(task2, running, limits) {
-  const problems = [];
-  if (running.length >= limits.running_tasks) problems.push({ code: "next.running_full", params: { count: running.length, limit: limits.running_tasks } });
-  const projects = new Set(running.map((t) => t.projectId));
-  if (!projects.has(task2.projectId) && projects.size >= limits.active_projects)
-    problems.push({ code: "next.projects_full", params: { count: projects.size, limit: limits.active_projects } });
-  return problems;
-}
-function dependencyState(task2, fallback) {
-  if (!task2) return fallback ?? "unknown";
-  if (task2.status !== "done") return "open";
-  return task2.notOnDefaultBranch ? "not_on_default_branch" : "done";
-}
-function planNext({ tasks: tasks2, config, dependencies }) {
-  const { limits } = config;
-  const waiting = tasks2.filter((t) => t.awaitingReview);
-  const reviewFull = waiting.length >= limits.review_queue;
-  const byAge = (a, b) => Date.parse(a.since) - Date.parse(b.since);
-  const handleFirst = [
-    ...tasks2.filter((t) => t.status === "blocked").sort(byAge).map((t) => ({ ref: t.ref, reason: t.blockedReason ? { code: "next.blocked", params: { reason: t.blockedReason } } : { code: "next.blocked_no_reason" } })),
-    ...reviewFull ? [{ ref: null, reason: { code: "next.review_full", params: { count: waiting.length, limit: limits.review_queue } } }] : [],
-    ...tasks2.filter((t) => t.status === "review" && t.pr?.fouledOut).sort(byAge).map((t) => ({ ref: t.ref, reason: { code: "next.fouls", params: { count: t.pr?.fouls ?? 0 } } }))
-  ];
-  const known = new Map(tasks2.map((t) => [taskKey(t), t]));
-  const running = tasks2.filter((t) => t.running);
-  const run2 = [];
-  const skipped = [];
-  for (const task2 of tasks2.filter((t) => t.status === "ready").sort(readyOrder(config))) {
-    const reasons = reviewFull ? [{ code: "next.review_full", params: { count: waiting.length, limit: limits.review_queue } }] : [];
-    reasons.push(...task2.readyProblems);
-    if (!config.projects.find((p) => p.id === task2.projectId)?.active) reasons.push({ code: "next.project_inactive" });
-    reasons.push(...capacityProblems(task2, running, limits));
-    for (const ref of task2.dependsOn) {
-      const state = dependencyState(known.get(keyOf(ref)), dependencies[keyOf(ref)]);
-      if (state !== "done") reasons.push({ code: `next.depends_${state}`, params: { ref } });
-    }
-    for (const other of running)
-      if (sameRepo(other.repo, task2.repo) && scopesOverlap(task2.filesInScope, other.filesInScope)) reasons.push({ code: "next.overlap", params: { ref: other.ref } });
-    if (reasons.length > 0) skipped.push({ ref: task2.ref, title: task2.title, reasons });
-    else {
-      run2.push({ ref: task2.ref, title: task2.title });
-      running.push(task2);
-    }
-  }
-  const hold = reviewFull && skipped.length > 0 ? { code: "next.review_full", params: { count: waiting.length, limit: limits.review_queue } } : null;
-  return { handleFirst, run: run2, hold, skipped };
-}
-
 // src/core/ready.ts
 var SECTIONS = ["Goal", "Files in scope", "Out of scope", "Done when", "Verify with", "Depends on"];
 var REQUIRED = ["Goal", "Files in scope", "Done when", "Verify with"];
@@ -8858,15 +8892,19 @@ function parseSections(body) {
   return Object.fromEntries(Object.entries(sections).map(([k, v]) => [k, v.join("\n").trim()]));
 }
 var contentOf = (text2) => text2.split("\n").map((l) => l.replace(/^\s*(?:[-*+]|\d+\.)(?:\s+|$)/, "").replace(/^\[[ xX]?\]\s*/, "").replace(/[`~]/g, "").trim()).join("").trim();
-var bullets = (text2) => (text2 ?? "").split("\n").map((l) => l.replace(/^\s*[-*+]\s+/, "").trim()).filter((l) => l !== "" && !/^(`{3,}|~{3,})/.test(l));
+var bullets = (text2) => (text2 ?? "").split("\n").map((l) => l.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "").replace(/^\[[ xX]\]\s+/, "").trim()).filter((l) => l !== "" && !/^(`{3,}|~{3,})/.test(l));
 function filesInScope(body) {
   return bullets(parseSections(body)["Files in scope"]).flatMap((line) => {
-    const quoted = [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim());
-    return quoted.length ? quoted : [line];
+    if (line.startsWith("`")) return [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim());
+    return line.split(/,(?![^{]*\})/).map((p) => p.trim()).filter(Boolean);
   });
 }
-function dependsOn(body, ownRepo) {
-  const refs = bullets(parseSections(body)["Depends on"]).flatMap((line) => dependencyRefs(line, ownRepo));
+var NOTHING = /^(?:none|nothing|no|n\/a|không(?: có)?|-)\.?$/i;
+function dependsOn(body, ownRepo, projects) {
+  const refs = bullets(parseSections(body)["Depends on"]).filter((line) => !NOTHING.test(line)).flatMap((line) => {
+    const found = dependencyRefs(line, ownRepo, projects);
+    return found.length ? found : [line];
+  });
   return [...new Set(refs)];
 }
 function checkBody(body) {
@@ -8887,73 +8925,6 @@ function checkReady(task2) {
     ...checkSize(task2.size),
     ...isTrusted(task2.authorAssociation) ? [] : [{ code: "ready.untrusted_author" }]
   ];
-}
-
-// src/core/summary.ts
-function weekStart(now) {
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  start.setDate(start.getDate() - (start.getDay() + 6) % 7);
-  return start;
-}
-function closedSince(now) {
-  return new Date(Math.min(weekStart(now).getTime(), now.getTime() - 7 * 864e5));
-}
-var doneSince = (tasks2, from) => tasks2.filter((t) => t.status === "done" && Date.parse(t.since) >= from.getTime());
-function countsOf(tasks2, now) {
-  return {
-    running: tasks2.filter((t) => t.running).length,
-    activeProjects: runningProjects(tasks2).size,
-    reviewQueue: tasks2.filter((t) => t.awaitingReview).length,
-    doneThisWeek: doneSince(tasks2, weekStart(now)).length
-  };
-}
-var isStale = (task2, staleHours, now) => task2.running && now.getTime() - Date.parse(task2.since) > staleHours * 36e5;
-function needsOf(tasks2, limits, now, extra) {
-  const oldest = [...tasks2].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
-  const seen = /* @__PURE__ */ new Set();
-  const pick = (kind, action, match, detail) => oldest.flatMap((t) => {
-    if (seen.has(t.ref) || !match(t)) return [];
-    seen.add(t.ref);
-    return [{ kind, ref: t.ref, detail: detail(t), action }];
-  });
-  const memory = extra.memoryWaiting > 0 ? [{ kind: "memory", ref: null, detail: { code: "need.memory", params: { count: extra.memoryWaiting } }, action: "none" }] : [];
-  return [
-    ...memory,
-    ...pick("blocked", "reply", (t) => t.status === "blocked", (t) => t.blockedReason ? { code: "need.blocked", params: { reason: t.blockedReason } } : { code: "need.blocked_no_reason" }),
-    ...pick("agent_input", "open_task", (t) => t.status !== "done" && extra.agentInput.includes(t.ref), (t) => ({ code: "need.agent_input", params: { title: t.title } })),
-    ...pick("merge", "open_pr", (t) => t.zone === "rim", (t) => ({ code: "need.merge", params: { title: t.title } })),
-    ...pick("fouls", "open_checks", (t) => t.status === "review" && Boolean(t.pr?.fouledOut), (t) => ({ code: "need.fouls", params: { title: t.title, count: t.pr?.fouls ?? 0 } })),
-    ...pick("review", "open_pr", (t) => t.zone === "paint", (t) => ({ code: "need.review", params: { title: t.title } })),
-    ...pick("stale", "open_task", (t) => isStale(t, limits.stale_hours, now), (t) => ({ code: "need.stale", params: { title: t.title } }))
-  ];
-}
-function projectSummaries(tasks2, projects, now) {
-  return projects.map(({ path: _path, ...project }) => {
-    const own = tasks2.filter((t) => t.projectId === project.id);
-    const counts = { backlog: 0, ready: 0, doing: 0, review: 0, blocked: 0, done: 0 };
-    for (const t of own) counts[t.status] += 1;
-    const activity = own.map((t) => Math.max(Date.parse(t.updatedAt), Date.parse(t.since)));
-    return {
-      ...project,
-      counts,
-      running: own.filter((t) => t.running).length,
-      awaitingReview: own.filter((t) => t.awaitingReview).length,
-      doneThisWeek: doneSince(own, weekStart(now)).length,
-      lastActivity: activity.length ? new Date(Math.max(...activity)).toISOString() : null
-    };
-  });
-}
-var benchOf = (tasks2, config) => tasks2.filter((t) => t.status === "ready").sort(readyOrder(config)).map((t) => t.ref);
-function standupOf(tasks2, needs, projects, from) {
-  const find = (ref) => tasks2.find((t) => t.ref === ref);
-  const needed = new Set(needs.map((n) => n.ref));
-  return {
-    since: from.toISOString(),
-    needs: needs.map((n) => ({ ...n, title: find(n.ref)?.title ?? null, url: find(n.ref)?.url ?? null })),
-    running: tasks2.filter((t) => t.running && !needed.has(t.ref)).map(({ ref, title, status, since: since2, url }) => ({ ref, title, status, since: since2, url })),
-    done: doneSince(tasks2, from).map(({ ref, title, closedAt, url }) => ({ ref, title, closedAt, url })),
-    idleProjects: projects.filter((p) => p.active && p.running === 0 && (p.lastActivity === null || Date.parse(p.lastActivity) < from.getTime())).map(({ id, name, lastActivity }) => ({ id, name, lastActivity }))
-  };
 }
 
 // src/core/task.ts
@@ -8979,7 +8950,7 @@ function since(issue, status, pr) {
   const labelled = lastEvent(issue.labelEvents, "added", label(status));
   return labelled ?? (status === "doing" && pr ? pr.createdAt : issue.createdAt);
 }
-function buildTask(issue, projectId, foulLimit) {
+function buildTask(issue, projectId, foulLimit, projects = []) {
   const labels = statusLabelsOf(issue.labels);
   if (labels.length === 0) return null;
   const open = issue.prs.filter((p) => p.state === "OPEN");
@@ -9021,12 +8992,145 @@ function buildTask(issue, projectId, foulLimit) {
     warnings,
     readyProblems: checkReady({ body: issue.body, size, authorAssociation: issue.authorAssociation }),
     filesInScope: filesInScope(issue.body),
-    dependsOn: dependsOn(issue.body, issue.repo)
+    dependsOn: dependsOn(issue.body, issue.repo, projects)
+  };
+}
+var hasFouledOut = (t) => (t.status === "review" || t.status === "doing") && Boolean(t.pr?.fouledOut);
+
+// src/core/next.ts
+var taskKey = (t) => refKey(t.repo, t.number);
+var keyOf = (ref) => ref.toLowerCase();
+var PRIORITY = { p0: 0, p1: 1, p2: 2 };
+var SIZE = { s: 0, m: 1, l: 2 };
+function readyOrder(config) {
+  const rank = (t) => config.projects.find((p) => p.id === t.projectId)?.priority ?? Infinity;
+  const size = (t) => t.size ? SIZE[t.size] : 3;
+  return (a, b) => PRIORITY[a.priority] - PRIORITY[b.priority] || // Equal ranks give 0, including Infinity - Infinity = NaN.
+  rank(a) - rank(b) || size(a) - size(b) || Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.number - b.number;
+}
+function runningProjects(tasks2) {
+  return new Set(tasks2.filter((t) => t.running).map((t) => t.projectId));
+}
+function capacityProblems(task2, running, limits) {
+  const problems = [];
+  if (running.length >= limits.running_tasks) problems.push({ code: "next.running_full", params: { count: running.length, limit: limits.running_tasks } });
+  const projects = new Set(running.map((t) => t.projectId));
+  if (!projects.has(task2.projectId) && projects.size >= limits.active_projects)
+    problems.push({ code: "next.projects_full", params: { count: projects.size, limit: limits.active_projects } });
+  return problems;
+}
+function dependencyState(task2, fallback) {
+  if (!task2) return fallback ?? "unknown";
+  if (task2.status !== "done") return "open";
+  return task2.notOnDefaultBranch ? "not_on_default_branch" : "done";
+}
+function planNext({ tasks: tasks2, config, dependencies }) {
+  const { limits } = config;
+  const waiting = tasks2.filter((t) => t.awaitingReview);
+  const reviewFull = waiting.length >= limits.review_queue;
+  const byAge = (a, b) => Date.parse(a.since) - Date.parse(b.since);
+  const handleFirst = [
+    ...tasks2.filter((t) => t.status === "blocked").sort(byAge).map((t) => ({ ref: t.ref, reason: t.blockedReason ? { code: "next.blocked", params: { reason: t.blockedReason } } : { code: "next.blocked_no_reason" } })),
+    ...reviewFull ? [{ ref: null, reason: { code: "next.review_full", params: { count: waiting.length, limit: limits.review_queue } } }] : [],
+    ...tasks2.filter(hasFouledOut).sort(byAge).map((t) => ({ ref: t.ref, reason: { code: "next.fouls", params: { count: t.pr?.fouls ?? 0 } } }))
+  ];
+  const known = new Map(tasks2.map((t) => [taskKey(t), t]));
+  const running = tasks2.filter((t) => t.running);
+  const run2 = [];
+  const skipped = [];
+  for (const task2 of tasks2.filter((t) => t.status === "ready").sort(readyOrder(config))) {
+    const reasons = reviewFull ? [{ code: "next.review_full", params: { count: waiting.length, limit: limits.review_queue } }] : [];
+    reasons.push(...task2.readyProblems);
+    if (!config.projects.find((p) => p.id === task2.projectId)?.active) reasons.push({ code: "next.project_inactive" });
+    reasons.push(...capacityProblems(task2, running, limits));
+    for (const ref of task2.dependsOn) {
+      const state = dependencyState(known.get(keyOf(ref)), dependencies[keyOf(ref)]);
+      if (state !== "done") reasons.push({ code: `next.depends_${state}`, params: { ref } });
+    }
+    for (const other of running)
+      if (sameRepo(other.repo, task2.repo) && scopesOverlap(task2.filesInScope, other.filesInScope)) reasons.push({ code: "next.overlap", params: { ref: other.ref } });
+    if (reasons.length > 0) skipped.push({ ref: task2.ref, title: task2.title, reasons });
+    else {
+      run2.push({ ref: task2.ref, title: task2.title });
+      running.push(task2);
+    }
+  }
+  const hold = reviewFull && skipped.length > 0 ? { code: "next.review_full", params: { count: waiting.length, limit: limits.review_queue } } : null;
+  return { handleFirst, run: run2, hold, skipped };
+}
+
+// src/core/summary.ts
+function weekStart(now) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+  return start;
+}
+function closedSince(now) {
+  return new Date(Math.min(weekStart(now).getTime(), now.getTime() - 7 * 864e5));
+}
+var doneSince = (tasks2, from) => tasks2.filter((t) => t.status === "done" && Date.parse(t.since) >= from.getTime());
+function countsOf(tasks2, now) {
+  return {
+    running: tasks2.filter((t) => t.running).length,
+    activeProjects: runningProjects(tasks2).size,
+    reviewQueue: tasks2.filter((t) => t.awaitingReview).length,
+    doneThisWeek: doneSince(tasks2, weekStart(now)).length
+  };
+}
+var isStale = (task2, staleHours, now) => task2.running && now.getTime() - Date.parse(task2.since) > staleHours * 36e5;
+function needsOf(tasks2, limits, now, extra) {
+  const oldest = [...tasks2].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
+  const seen = /* @__PURE__ */ new Set();
+  const pick = (kind, action, match, detail) => oldest.flatMap((t) => {
+    if (seen.has(t.ref) || !match(t)) return [];
+    seen.add(t.ref);
+    return [{ kind, ref: t.ref, detail: detail(t), action }];
+  });
+  const memory = extra.memoryWaiting > 0 ? [{ kind: "memory", ref: null, detail: { code: "need.memory", params: { count: extra.memoryWaiting } }, action: "none" }] : [];
+  return [
+    ...memory,
+    ...pick("blocked", "reply", (t) => t.status === "blocked", (t) => t.blockedReason ? { code: "need.blocked", params: { reason: t.blockedReason } } : { code: "need.blocked_no_reason" }),
+    ...pick("agent_input", "open_task", (t) => t.status !== "done" && extra.agentInput.includes(t.ref), (t) => ({ code: "need.agent_input", params: { title: t.title } })),
+    ...pick("merge", "open_pr", (t) => t.zone === "rim", (t) => ({ code: "need.merge", params: { title: t.title } })),
+    ...pick("fouls", "open_checks", hasFouledOut, (t) => ({ code: "need.fouls", params: { title: t.title, count: t.pr?.fouls ?? 0 } })).map((need) => {
+      const failing = tasks2.find((t) => t.ref === need.ref)?.pr?.ci === "fail";
+      return failing ? need : { ...need, action: "open_pr" };
+    }),
+    ...pick("review", "open_pr", (t) => t.zone === "paint", (t) => ({ code: "need.review", params: { title: t.title } })),
+    ...pick("stale", "open_task", (t) => isStale(t, limits.stale_hours, now), (t) => ({ code: "need.stale", params: { title: t.title } }))
+  ];
+}
+function projectSummaries(tasks2, projects, now) {
+  return projects.map(({ path: _path, ...project }) => {
+    const own = tasks2.filter((t) => t.projectId === project.id);
+    const counts = { backlog: 0, ready: 0, doing: 0, review: 0, blocked: 0, done: 0 };
+    for (const t of own) counts[t.status] += 1;
+    const activity = own.map((t) => Math.max(Date.parse(t.updatedAt), Date.parse(t.since)));
+    return {
+      ...project,
+      counts,
+      running: own.filter((t) => t.running).length,
+      awaitingReview: own.filter((t) => t.awaitingReview).length,
+      doneThisWeek: doneSince(own, weekStart(now)).length,
+      lastActivity: activity.length ? new Date(Math.max(...activity)).toISOString() : null
+    };
+  });
+}
+var benchOf = (tasks2, config) => tasks2.filter((t) => t.status === "ready").sort(readyOrder(config)).map((t) => t.ref);
+function standupOf(tasks2, needs, projects, from) {
+  const find = (ref) => tasks2.find((t) => t.ref === ref);
+  const needed = new Set(needs.map((n) => n.ref));
+  return {
+    since: from.toISOString(),
+    needs: needs.map((n) => ({ ...n, title: find(n.ref)?.title ?? null, url: find(n.ref)?.url ?? null })),
+    running: tasks2.filter((t) => t.running && !needed.has(t.ref)).map(({ ref, title, status, since: since2, url }) => ({ ref, title, status, since: since2, url })),
+    done: doneSince(tasks2, from).map(({ ref, title, closedAt, url }) => ({ ref, title, closedAt, url })),
+    idleProjects: projects.filter((p) => p.active && p.running === 0 && (p.lastActivity === null || Date.parse(p.lastActivity) < from.getTime())).map(({ id, name, lastActivity }) => ({ id, name, lastActivity }))
   };
 }
 
 // src/adapters/locks.ts
-import { linkSync, readdirSync, readFileSync as readFileSync4, renameSync as renameSync2, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { linkSync, readdirSync as readdirSync2, readFileSync as readFileSync4, renameSync as renameSync2, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join as join3 } from "node:path";
 
@@ -9067,7 +9171,7 @@ var TicketQueue = class {
     this.dir = ensureDir(dir);
   }
   numbers() {
-    const names = /* @__PURE__ */ new Set([...readdirSync(this.dir), ...readdirSync(this.dir)]);
+    const names = /* @__PURE__ */ new Set([...readdirSync2(this.dir), ...readdirSync2(this.dir)]);
     return [...names].map((f) => NAME.exec(f)?.[1]).filter((n) => n !== void 0).map(Number).sort((a, b) => a - b);
   }
   read(number) {
@@ -9156,7 +9260,7 @@ async function exclusively(dir, name, work) {
 }
 
 // src/adapters/service.ts
-var toTask = (issue, project, config) => buildTask(issue, project.id, config.limits.fouls_before_stop);
+var toTask = (issue, project, config) => buildTask(issue, project.id, config.limits.fouls_before_stop, config.projects);
 async function loadProject(project, config, closedFrom) {
   const issues = await fetchRepo(project.repo, closedFrom);
   return issues.map((i) => toTask(i, project, config)).filter((t) => t !== null);
@@ -9179,6 +9283,7 @@ async function loadDependencies(tasks2) {
   const missing = [...wanted].filter(([key]) => !known.has(key));
   const states = await Promise.all(
     missing.map(async ([key, ref]) => {
+      if (!isRepoRef(ref)) return [key, "unknown"];
       const [repo = "", number = ""] = ref.split("#");
       return [key, await fetchDependency({ repo, number: Number(number) })];
     })
@@ -9331,7 +9436,8 @@ import { constants as constants2 } from "node:os";
 
 // src/adapters/heavy.ts
 import { spawn } from "node:child_process";
-import { readdirSync as readdirSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync4 } from "node:fs";
+import { createHash as createHash2 } from "node:crypto";
+import { readdirSync as readdirSync3, statSync as statSync3, unlinkSync as unlinkSync2, writeFileSync as writeFileSync4 } from "node:fs";
 import { constants } from "node:os";
 import { join as join5 } from "node:path";
 
@@ -9378,18 +9484,21 @@ var MEMORY_GAP_MS = 5e3;
 var MEMORY_COMPLAIN_MS = 5 * 6e4;
 var TIMEOUT_MEMORY_MS = 30 * 6e4;
 var HOLDER_ENV = "COURTSIDE_RUN_TICKET";
+var memoryHolds = (tickets) => !tickets.some((t) => t.state === "running") && tickets.some((t) => t.state === "memory");
 function heavyStatus(capacity, queue = heavyQueue()) {
   const tickets = queue.list();
+  const starved = memoryHolds(tickets);
   return {
     capacity,
     running: tickets.filter((t) => t.state === "running"),
-    waiting: tickets.filter((t) => t.state !== "running").map((t) => ({ ...t, reason: t.state === "memory" ? "memory" : "queue" }))
+    waiting: tickets.filter((t) => t.state !== "running").map((t) => ({ ...t, reason: t.state === "memory" || starved ? "memory" : "queue" }))
   };
 }
 var timeoutsDir = () => ensureDir(join5(locksDir(), "memory-timeouts"));
 function memoryTimeouts() {
-  return readdirSync2(timeoutsDir()).filter((f) => {
-    if (Date.now() - Number(f.split("-")[0]) <= TIMEOUT_MEMORY_MS) return true;
+  return readdirSync3(timeoutsDir()).filter((f) => {
+    const at = statSync3(join5(timeoutsDir(), f), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    if (Date.now() - at <= TIMEOUT_MEMORY_MS) return true;
     removeTimeout(f);
     return false;
   });
@@ -9400,9 +9509,10 @@ function removeTimeout(file) {
   } catch {
   }
 }
+var jobKey = (t) => createHash2("sha256").update(JSON.stringify([t.cwd, t.command])).digest("hex").slice(0, 16);
 function memoryStarved(status) {
   const waiting = status.waiting.filter((t) => t.reason === "memory" && Date.now() - Date.parse(t.stateSince) > MEMORY_COMPLAIN_MS);
-  return waiting.length + memoryTimeouts().length;
+  return (/* @__PURE__ */ new Set([...waiting.map(jobKey), ...memoryTimeouts()])).size;
 }
 var sleep2 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitForTurn(queue, ticket, options) {
@@ -9423,8 +9533,9 @@ async function waitForTurn(queue, ticket, options) {
       queue.update(ticket, "queued");
       enoughSince = null;
       const holder = ahead[0];
-      busy = { code: "run.busy_queue", params: { command: holder.command.join(" "), pid: holder.pid, since: new Date(holder.stateSince).toLocaleTimeString("en-GB") } };
-      tell({ code: "run.waiting_queue", params: busy.params ?? {} });
+      if (memoryHolds(ahead)) busy = { code: "run.busy_memory_queue", params: { count: ahead.length } };
+      else busy = { code: "run.busy_queue", params: { command: holder.command.join(" "), pid: holder.pid, since: new Date(holder.stateSince).toLocaleTimeString("en-GB") } };
+      tell({ code: busy.code === "run.busy_queue" ? "run.waiting_queue" : "run.waiting_memory_queue", params: busy.params ?? {} });
     } else if (options.ignoreMemory) return null;
     else if (Date.now() >= nextMeasure) {
       const reading = await measure(limits.min_free_memory_percent);
@@ -9443,7 +9554,7 @@ async function waitForTurn(queue, ticket, options) {
       }
     }
     if (Date.now() >= deadline && enoughSince === null) {
-      if (busy.code === "run.busy_memory") writeFileSync4(join5(timeoutsDir(), `${Date.now()}-${process.pid}`), "");
+      if (busy.code !== "run.busy_queue") writeFileSync4(join5(timeoutsDir(), jobKey(ticket)), "");
       return busy;
     }
     const left = deadline - Date.now();
@@ -9540,7 +9651,7 @@ function describe(task2) {
     pr && `PR #${pr.number}`,
     pr && say(`ci.${pr.ci}`),
     pr && pr.review !== "none" && say(`review.${pr.review}`),
-    pr && pr.fouls > 0 && say(pr.fouls === 1 ? "cli.fouls_one" : "cli.fouls", { count: pr.fouls })
+    pr && pr.fouls > 0 && say("cli.fouls", { count: pr.fouls })
   ].filter(Boolean);
   return `${task2.ref}  ${plain(task2.title)}  (${facts.join(" · ")})`;
 }
@@ -9834,7 +9945,7 @@ import { dirname as dirname3, join as join7 } from "node:path";
 
 // src/server/http.ts
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync as existsSync3, readdirSync as readdirSync3, readFileSync as readFileSync6 } from "node:fs";
+import { existsSync as existsSync3, readdirSync as readdirSync4, readFileSync as readFileSync6 } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join as join6 } from "node:path";
 
@@ -9843,8 +9954,8 @@ var TOKEN_HEADER = "x-courtside-token";
 var MOVABLE = ["backlog", "ready", "blocked"];
 
 // src/server/store.ts
-import { realpathSync } from "node:fs";
-import { basename, sep } from "node:path";
+import { realpathSync as realpathSync2 } from "node:fs";
+import { basename as basename2, sep } from "node:path";
 var NORMAL_SECONDS = 60;
 var SLOW_SECONDS = 300;
 var LOW_QUOTA = 1e3;
@@ -9864,6 +9975,7 @@ var Store = class {
   agentsProblem = null;
   /** Commits whose AO review is already on GitHub. */
   settled = /* @__PURE__ */ new Set();
+  lastWrite = /* @__PURE__ */ new Map();
   refreshing = null;
   lastRefresh = 0;
   lastViewer = 0;
@@ -9887,7 +9999,7 @@ var Store = class {
   async state() {
     this.lastViewer = Date.now();
     this.readConfig();
-    if (!this.config) return this.setupState();
+    if (!this.config?.projects.length) return this.setupState();
     this.refreshIfDue();
     return this.boardState(this.config);
   }
@@ -9898,8 +10010,16 @@ var Store = class {
     });
     return this.refreshing;
   }
-  /** Runs a write, then reads that project again. */
-  async write(projectId, action) {
+  /**
+   * Runs a write, then reads that project again. Writes to one project take turns: a second one
+   * would make the first one's reading outdated, and the card would seem to jump back.
+   */
+  write(projectId, action) {
+    const turn = (this.lastWrite.get(projectId) ?? Promise.resolve()).then(() => this.writeNow(projectId, action));
+    this.lastWrite.set(projectId, turn.catch(() => void 0));
+    return turn;
+  }
+  async writeNow(projectId, action) {
     const bump = () => void this.writes.set(projectId, (this.writes.get(projectId) ?? 0) + 1);
     bump();
     try {
@@ -9931,7 +10051,8 @@ var Store = class {
     const language2 = /^\s*"?language"?:\s*["']?(vi|en)\b/m.exec(this.configText ?? "")?.[1];
     const missing = this.configText === null;
     const error = this.configError;
-    return { kind: "setup", language: language2 ?? null, configPath: configPath(), error: missing || !error ? null : { detail: error.detail, reasons: error.reasons }, command: this.setupCommand };
+    const step = this.config ? "projects" : missing ? "config" : "fix";
+    return { kind: "setup", step, language: language2 ?? null, configPath: configPath(), error: missing || !error ? null : { detail: error.detail, reasons: error.reasons }, command: this.setupCommand };
   }
   // ---- Reading GitHub ----
   refreshSeconds() {
@@ -10023,14 +10144,14 @@ var Store = class {
 };
 function realPath(path) {
   try {
-    return realpathSync(expandHome(path));
+    return realpathSync2(expandHome(path));
   } catch {
     return expandHome(path);
   }
 }
 function describeJob(ticket, reason, config) {
   const project = config.projects.find((p) => `${ticket.cwd}${sep}`.startsWith(`${realPath(p.path)}${sep}`));
-  return { where: project?.code ?? basename(ticket.cwd), command: ticket.command.join(" "), since: reason === "running" ? ticket.stateSince : ticket.createdAt, reason };
+  return { where: project?.code ?? basename2(ticket.cwd), command: ticket.command.join(" "), since: reason === "running" ? ticket.stateSince : ticket.createdAt, reason };
 }
 
 // src/server/http.ts
@@ -10056,7 +10177,7 @@ var Refused = class extends Error {
 function loadUi(folder) {
   const files = /* @__PURE__ */ new Map();
   if (!existsSync3(join6(folder, "index.html"))) return { index: null, files };
-  for (const entry of readdirSync3(folder, { recursive: true, withFileTypes: true })) {
+  for (const entry of readdirSync4(folder, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || entry.name === "index.html") continue;
     const path = join6(entry.parentPath, entry.name);
     files.set(path.slice(folder.length).replaceAll("\\", "/"), readFileSync6(path));

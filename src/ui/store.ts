@@ -9,13 +9,14 @@ const token = document.querySelector<HTMLMetaElement>('meta[name="courtside-toke
 
 export interface Failure {
   /** The task that could not be changed, or null for a refresh. */
-  ref?: string | null;
+  ref: string | null;
   detail: Message;
   reasons: Message[];
 }
+type Problem = Omit<Failure, "ref">;
 type Change = { status: Movable } | { priority: Priority };
 
-const SERVER_GONE: Failure = { detail: { code: "error.server_gone" }, reasons: [] };
+const SERVER_GONE: Problem = { detail: { code: "error.server_gone" }, reasons: [] };
 
 async function call(path: string, body?: unknown): Promise<ServerState> {
   let response: Response;
@@ -29,14 +30,15 @@ async function call(path: string, body?: unknown): Promise<ServerState> {
   throw (value as ApiFailure | null)?.error ?? SERVER_GONE;
 }
 
-const isFailure = (error: unknown): error is Failure => typeof error === "object" && error !== null && "detail" in error && "reasons" in error;
+const isFailure = (error: unknown): error is Problem => typeof error === "object" && error !== null && "detail" in error && "reasons" in error;
 
 export interface Store {
   state: ServerState | null;
   /** The local server does not answer. */
   gone: boolean;
-  failure: Failure | null;
-  dismiss: () => void;
+  /** Each stays until it is dismissed or the same change is tried again. */
+  failures: readonly Failure[];
+  dismiss: (ref: string | null) => void;
   /** Tasks with a change on its way to GitHub. */
   pending: ReadonlySet<string>;
   /** The task as it will be if the pending change succeeds. */
@@ -50,7 +52,7 @@ export interface Store {
 export function useStore(): Store {
   const [state, setState] = useState<ServerState | null>(null);
   const [gone, setGone] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failures, setFailures] = useState<readonly Failure[]>([]);
   const [changes, setChanges] = useState<ReadonlyMap<string, Change>>(new Map());
   /** Answers can arrive out of order. Only the newest question may set the state. */
   const asked = useRef(0);
@@ -99,19 +101,21 @@ export function useStore(): Store {
     };
   }, [poll]);
 
+  const dismiss = useCallback((ref: string | null) => setFailures((all) => all.filter((f) => f.ref !== ref)), []);
+
   const attempt = useCallback(
-    async (path: string, body: unknown, ref: string | null = null): Promise<boolean> => {
-      setFailure(null);
+    async (path: string, body: unknown, ref: string | null): Promise<boolean> => {
+      dismiss(ref);
       try {
         await ask(path, body);
         return true;
       } catch (error) {
         if (!isFailure(error)) throw error;
-        setFailure({ ...error, ref });
+        setFailures((all) => [...all.filter((f) => f.ref !== ref), { ...error, ref }]);
         return false;
       }
     },
-    [ask],
+    [ask, dismiss],
   );
 
   const change = async (ref: string, field: "status" | "priority", body: object, expected: Change): Promise<boolean> => {
@@ -124,11 +128,11 @@ export function useStore(): Store {
   return {
     state,
     gone,
-    failure,
-    dismiss: () => setFailure(null),
+    failures,
+    dismiss,
     pending: new Set(changes.keys()),
     preview: (task) => ({ ...task, ...changes.get(task.ref) }),
-    refresh: async () => void (await attempt("/api/refresh", {})),
+    refresh: async () => void (await attempt("/api/refresh", {}, null)),
     move: (ref, status, reason) => change(ref, "status", { status, ...(reason ? { reason } : {}) }, { status }),
     setPriority: (ref, priority) => change(ref, "priority", { priority }, { priority }),
   };

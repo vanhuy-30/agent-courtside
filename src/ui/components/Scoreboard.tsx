@@ -19,7 +19,8 @@ export function Scoreboard() {
   const { counts, limits, memory, heavy } = useBoard().state;
   const jobLine = (job: HeavyJob): string => `${job.where} · ${job.command}`;
   const first = heavy.running[0] ?? heavy.waiting[0];
-  const others = heavy.running.length + heavy.waiting.length - 1;
+  const running = heavy.running.length - 1;
+  const waiting = heavy.waiting.length - (heavy.running.length ? 0 : 1);
   return (
     <dl className="score">
       <Score label={t("ui.score.running")} value={counts.running} limit={limits.running_tasks} />
@@ -43,7 +44,8 @@ export function Scoreboard() {
               </span>
               <span className="clip">
                 {t(`ui.job.${first.reason}`, { time: since(first.since) })}
-                {others > 0 && `, ${t("ui.job.others", { count: others })}`}
+                {running > 0 && `, ${t("ui.job.others", { count: running })}`}
+                {waiting > 0 && `, ${t("ui.job.waiting", { count: waiting })}`}
               </span>
             </>
           ) : (

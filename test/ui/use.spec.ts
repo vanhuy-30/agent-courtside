@@ -1,4 +1,4 @@
-import { ago, sha } from "../fixtures/world.ts";
+import { ago, mockupState, sha } from "../fixtures/world.ts";
 import { expect, expectAccessible, test } from "./app.ts";
 
 test("the court tells the same story as the mockup", async ({ open, page }) => {
@@ -34,6 +34,7 @@ test("everything works with the keyboard alone", async ({ open, page }) => {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect.poll(() => app.github(45).labels).toContain("cs:backlog");
+  await expect(page.getByRole("link", { name: "Màn hình lịch sử đơn" })).toBeFocused();
   // Open a task, close it, and end up where we were.
   await reach(/^Hoàn tiền một phần$/);
   await page.keyboard.press("Enter");
@@ -109,10 +110,45 @@ test("the panel changes priority and copies the assignment", async ({ open, page
   await panel.getByRole("button", { name: "P2" }).click();
   await expect.poll(() => app.github(45).labels).toContain("cs:p2");
   await expect(panel.getByRole("button", { name: "P2" })).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByRole("button", { name: "P2" })).toBeFocused();
   await panel.getByRole("button", { name: "Chép phiếu giao việc" }).click();
   await expect(panel.getByText("Đã chép")).toBeVisible();
   const sheet = await page.evaluate(() => navigator.clipboard.readText());
   for (const part of ["acme/shop-app#45: Màn hình lịch sử đơn", "https://github.com/acme/shop-app/issues/45", "Follow `.courtside/rules/worker.md`", "task move acme/shop-app#45 doing", "## Verify with"]) expect(sheet).toContain(part);
+});
+
+test("an open pull request leaves only Blocked to choose", async ({ open, page }) => {
+  const state = mockupState();
+  Object.assign(state.repos["acme/shop-app"]?.issues[42] ?? {}, { prs: [{ number: 142, isDraft: true, createdAt: ago(9), commits: [{ oid: sha("42a"), at: ago(9), contexts: [] }] }] });
+  await open("/?task=acme/shop-app/42", { state });
+  await expect(page.getByRole("group", { name: "Chuyển sang" }).getByRole("button")).toHaveText(["Blocked"]);
+});
+
+test("fouls from reviews lead to the pull request", async ({ open, page }) => {
+  const state = mockupState();
+  const reviewed = (seed: string, minutes: number) => ({ oid: sha(seed), at: ago(minutes), contexts: [{ name: "test", conclusion: "SUCCESS", at: ago(minutes) }, { context: "courtside/review", state: "FAILURE", at: ago(minutes - 1) }] });
+  Object.assign(state.repos["acme/shop-app"]?.issues[57]?.prs?.[0] ?? {}, { commits: [reviewed("57a", 60), reviewed("57b", 30)] });
+  await open("/", { state });
+  const line = page.getByRole("complementary").getByRole("listitem").filter({ hasText: "#57" });
+  await expect(line).toContainText("Đăng nhập bằng Google (Bị yêu cầu sửa)");
+  await expect(line.getByRole("link")).toHaveAttribute("href", "https://github.com/acme/shop-app/pull/157");
+});
+
+test("selecting text past the edge does not close the panel, a click outside does", async ({ open, page }) => {
+  // Safari has no `closedby`, so the page has to decide by itself.
+  await page.addInitScript(() => delete (HTMLDialogElement.prototype as { closedBy?: unknown }).closedBy);
+  await page.addInitScript(() => new MutationObserver(() => document.querySelectorAll("dialog[closedby]").forEach((d) => d.removeAttribute("closedby"))).observe(document, { subtree: true, childList: true, attributes: true }));
+  await open("/?task=acme/orders-api/18");
+  const answer = page.getByLabel("Câu trả lời của bạn");
+  await answer.fill("Khách chịu phí.");
+  const box = await answer.boundingBox();
+  await page.mouse.move((box?.x ?? 0) + 60, (box?.y ?? 0) + 15);
+  await page.mouse.down();
+  await page.mouse.move(100, 300);
+  await page.mouse.up();
+  await expect(answer).toHaveValue("Khách chịu phí.");
+  await page.mouse.click(100, 300);
+  await expect(page.getByRole("dialog")).toBeHidden();
 });
 
 test("filters live in the address and survive a reload", async ({ open, page }) => {

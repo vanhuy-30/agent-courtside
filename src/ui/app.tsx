@@ -55,8 +55,9 @@ function Main({ store, state }: { store: Store; state: BoardState }) {
     document.title = `${t(page.name)} · Courtside`;
   }, [page, t]);
 
-  const firstLoad = state.updatedAt === null && state.repoProblems.length === 0 && state.problem === null;
-  const empty = !firstLoad && state.tasks.length === 0 && state.repoProblems.length === 0 && state.problem === null;
+  // Numbers without any data would say "nothing needs you", which nobody knows yet.
+  const noData = state.updatedAt === null;
+  const empty = !noData && state.tasks.length === 0 && state.repoProblems.length === 0 && state.problem === null;
   return (
     <BoardProvider value={{ ...store, state, locked: store.gone || state.problem !== null }}>
       <header>
@@ -72,10 +73,10 @@ function Main({ store, state }: { store: Store; state: BoardState }) {
       </header>
       <Notices />
       <main>
-        {firstLoad ? (
-          <p role="status">{t("ui.loading")}</p>
+        {noData ? (
+          <p role="status">{t(state.refreshing ? "ui.loading" : "ui.no_data")}</p>
         ) : page.path === "/board" ? (
-          <Kanban />
+          empty ? <NoTasks /> : <Kanban />
         ) : page.path === "/projects" ? (
           <Season />
         ) : (
@@ -105,7 +106,7 @@ function Sync({ store, state }: { store: Store; state: BoardState }) {
   const { t, message, sinceExact } = useWords();
   return (
     <div className="sync">
-      {state.updatedAt && (
+      {state.updatedAt && !store.gone && (
         <span>
           {t("ui.updated", { time: sinceExact(state.updatedAt) })}
           {state.refreshSeconds > 60 && ` · ${t("ui.slow", { minutes: state.refreshSeconds / 60 })}`}

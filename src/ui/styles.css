@@ -23,7 +23,7 @@
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.45 Barlow, system-ui, sans-serif; }
 button, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
-button:disabled { cursor: not-allowed; opacity: 0.55; }
+button:disabled, button[aria-disabled="true"] { cursor: not-allowed; opacity: 0.55; }
 a { color: inherit; }
 ul, ol { list-style: none; margin: 0; padding: 0; }
 h1 { font: 700 24px/1 var(--number); margin: 0; }
@@ -109,6 +109,7 @@ code, pre { font: 400 14px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monosp
 
 /* Board */
 .filters { display: flex; gap: var(--s2); margin: var(--s3) 0; flex-wrap: wrap; }
+h2 + .filters { margin-top: var(--s5); }
 .filters button { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 6px var(--s3); }
 .filters [aria-pressed="true"] { border-color: var(--ink); font-weight: 600; }
 .board { display: grid; grid-template-columns: repeat(6, minmax(190px, 1fr)); gap: var(--s3); overflow-x: auto; padding: 0 0 var(--s3); margin-top: var(--s4); }
@@ -132,7 +133,7 @@ code, pre { font: 400 14px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monosp
 .menu button:hover, .menu button:focus-visible { background: var(--ink); color: var(--bg); outline: 0; }
 
 /* Season */
-.scroll { overflow-x: auto; }
+.scroll { overflow-x: auto; margin-top: var(--s5); }
 table { border-collapse: collapse; width: 100%; min-width: 860px; }
 th, td { text-align: left; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); font-weight: 400; }
 tbody tr:last-child > * { border-bottom: 0; }
@@ -162,6 +163,7 @@ textarea { width: 100%; padding: var(--s2); background: var(--bg); border: 1px s
 .markdown h3 { margin-top: var(--s4); }
 .markdown p { margin: var(--s1) 0; white-space: pre-line; }
 .markdown ul { list-style: disc; padding-left: 20px; }
+.markdown ol { list-style: decimal; padding-left: 24px; }
 .markdown pre { background: var(--bg); padding: var(--s3); border-radius: var(--r); overflow-x: auto; }
 .markdown code { background: var(--bg); border-radius: 3px; padding: 1px 4px; }
 .markdown pre code { padding: 0; }

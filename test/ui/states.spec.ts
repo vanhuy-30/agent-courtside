@@ -1,5 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { SAMPLE_CONFIG } from "../../src/core/config.ts";
+import { mockupState } from "../fixtures/world.ts";
 import { expect, expectAccessible, test } from "./app.ts";
 
 test("without a config it shows how to set up, then opens by itself", async ({ open, page }) => {
@@ -13,8 +15,37 @@ test("without a config it shows how to set up, then opens by itself", async ({ o
   await expect(page.getByText(/limits.*2|2.*limits/)).toBeVisible();
 });
 
+test("right after setup it asks for the first project", async ({ open, page }) => {
+  const { world } = await open("/", { config: "language: vi\nprojects: []\n" });
+  writeFileSync(join(world.home, "config.yaml"), SAMPLE_CONFIG);
+  await expect(page.getByRole("heading", { name: /^(No projects yet|Chưa có dự án nào)$/ })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(join(world.home, "config.yaml"))).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("never says that nothing is waiting when nothing could be read", async ({ open, page }) => {
+  await open("/?task=acme/shop-app/45", { state: { ...mockupState(), offline: true } });
+  await expect(page.getByRole("dialog").getByRole("heading")).toHaveText("Chưa có dữ liệu.");
+  await page.getByRole("button", { name: "Đóng" }).click();
+  await expect(page.getByRole("main")).toHaveText("Chưa có dữ liệu.");
+  await expectAccessible(page);
+});
+
+test("two failures keep both reasons", async ({ open, page }) => {
+  await open("/board");
+  for (const ref of [/blog-engine#8/, /landing-web#30/]) {
+    await page.getByRole("button", { name: ref }).click();
+    await page.getByRole("menuitem", { name: "Chuyển sang Ready" }).click();
+  }
+  await expect(page.getByRole("alert")).toHaveText([/blog-engine#8.*quá lớn/, /landing-web#30.*cỡ/]);
+  await page.getByRole("alert").first().getByRole("button", { name: "Đã hiểu" }).click();
+  await expect(page.getByRole("alert")).toHaveText([/landing-web#30/]);
+});
+
 test("without tasks it points to /courtside:plan", async ({ open, page }) => {
   await open("/", { state: { repos: { "acme/shop-app": { issues: {} } } } });
+  await expect(page.getByText("/courtside:plan shop-app <mục tiêu>")).toBeVisible();
+  await page.getByRole("link", { name: "Bảng task" }).click();
   await expect(page.getByText("/courtside:plan shop-app <mục tiêu>")).toBeVisible();
   await expectAccessible(page);
 });
@@ -60,6 +91,7 @@ test("a stopped server locks changes too", async ({ open, page }) => {
   await app.stop();
   await expect(page.getByRole("status")).toContainText("Không kết nối được với Courtside", { timeout: 10_000 });
   await expect(page.locator(".card").first().getByRole("button")).toBeDisabled();
+  await expect(page.getByText(/cập nhật .* trước/)).toHaveCount(0);
 });
 
 test("a failed change goes back and gives the reason", async ({ open, page }) => {
