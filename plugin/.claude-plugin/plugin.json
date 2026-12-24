@@ -1,0 +1,10 @@
+{
+  "name": "courtside",
+  "version": "0.1.0",
+  "description": "Plan tasks as GitHub issues, see every project on one board, and run heavy jobs one at a time.",
+  "author": { "name": "vanhuy-30" },
+  "homepage": "https://github.com/vanhuy-30/agent-courtside",
+  "repository": "https://github.com/vanhuy-30/agent-courtside",
+  "license": "MIT",
+  "keywords": ["tasks", "github-issues", "multi-project", "agents"]
+}

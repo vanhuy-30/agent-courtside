@@ -1,0 +1,190 @@
+#!/usr/bin/env node
+// A stand-in for the GitHub CLI. It answers Courtside's own requests from a JSON file
+// (FAKE_GH_STATE) and applies writes to it, so tests never touch the network.
+import { appendFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
+
+const statePath = process.env.FAKE_GH_STATE;
+const args = process.argv.slice(2);
+const fail = (text, code = 1) => {
+  process.stderr.write(`${text}\n`);
+  process.exit(code);
+};
+const read = () => JSON.parse(readFileSync(statePath, "utf8"));
+
+function change(edit) {
+  const lock = `${statePath}.lock`;
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+  }
+  try {
+    const state = read();
+    const result = edit(state);
+    writeFileSync(`${statePath}.tmp`, JSON.stringify(state));
+    renameSync(`${statePath}.tmp`, statePath);
+    return result;
+  } finally {
+    rmdirSync(lock);
+  }
+}
+
+const state = read();
+if (state.log) appendFileSync(state.log, `${JSON.stringify(args)}\n`);
+if (state.delayMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, state.delayMs);
+if (state.offline) fail("error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com");
+if (state.loggedOut) fail("To get started with GitHub CLI, please run:  gh auth login", 4);
+if (args[0] !== "api") fail(`fake gh: unsupported command ${args[0]}`);
+
+const input = args.includes("--input") ? JSON.parse(readFileSync(0, "utf8")) : undefined;
+const print = (value) => process.stdout.write(JSON.stringify(value));
+const findRepo = (s, name) => Object.entries(s.repos).find(([k]) => k.toLowerCase() === name.toLowerCase());
+const now = () => new Date().toISOString();
+
+const failing = (repo) => {
+  const reason = state.failing?.[repo];
+  if (reason) fail(reason);
+};
+
+const prNode = (repo, repoState, pr) => ({
+  id: `${repo}!${pr.number}`,
+  number: pr.number,
+  title: pr.title ?? `PR ${pr.number}`,
+  url: `https://github.com/${repo}/pull/${pr.number}`,
+  state: pr.state ?? "OPEN",
+  isDraft: pr.isDraft ?? false,
+  baseRefName: pr.base ?? "main",
+  headRefName: pr.head ?? `task-${pr.number}`,
+  headRefOid: pr.commits?.at(-1)?.oid ?? "0".repeat(40),
+  createdAt: pr.createdAt,
+  repository: { nameWithOwner: repo, defaultBranchRef: { name: repoState.defaultBranch ?? "main" } },
+});
+
+const issueNode = (repo, repoState, issue) => ({
+  number: issue.number,
+  title: issue.title,
+  body: issue.body ?? "",
+  url: `https://github.com/${repo}/issues/${issue.number}`,
+  state: issue.state ?? "OPEN",
+  stateReason: issue.stateReason ?? null,
+  authorAssociation: issue.authorAssociation ?? "OWNER",
+  createdAt: issue.createdAt,
+  updatedAt: issue.updatedAt ?? issue.createdAt,
+  closedAt: issue.closedAt ?? null,
+  repository: { nameWithOwner: repo },
+  labels: { nodes: issue.labels.map((name) => ({ name })) },
+  timelineItems: {
+    nodes: [
+      ...(issue.events ?? []).map((e) => ({ __typename: e.type === "added" ? "LabeledEvent" : "UnlabeledEvent", createdAt: e.at, label: { name: e.label } })),
+      ...(issue.state === "CLOSED"
+        ? [{ __typename: "ClosedEvent", closer: issue.closedBy ? { __typename: "PullRequest", number: issue.closedBy.number, merged: true, baseRefName: issue.closedBy.base ?? "main", repository: { defaultBranchRef: { name: repoState.defaultBranch ?? "main" } } } : null }]
+        : []),
+    ],
+  },
+  closedByPullRequestsReferences: { nodes: (issue.prs ?? []).filter((p) => p.state !== "CLOSED").map((p) => prNode(repo, repoState, p)) },
+});
+
+const contextNode = (c) =>
+  c.context
+    ? { __typename: "StatusContext", context: c.context, state: c.state, createdAt: c.at ?? now() }
+    : { __typename: "CheckRun", name: c.name, status: c.conclusion ? "COMPLETED" : "IN_PROGRESS", conclusion: c.conclusion ?? null, startedAt: c.at ?? null, completedAt: c.conclusion ? (c.at ?? null) : null, checkSuite: { app: { slug: "github-actions" }, workflowRun: { event: "pull_request", workflow: { name: c.workflow ?? "CI" } } } };
+
+const rateLimit = { remaining: state.remaining ?? 4990, limit: 5000, resetAt: new Date(Date.now() + 3_600_000).toISOString() };
+
+function graphql({ query, variables }) {
+  const operation = /^\s*query (\w+)/.exec(query)[1];
+  if (operation === "PrDetails") {
+    const nodes = variables.ids.map((id) => {
+      const [repo, number] = id.split("!");
+      const pr = Object.values(state.repos[repo].issues).flatMap((i) => i.prs ?? []).find((p) => p.number === Number(number));
+      return {
+        id,
+        timelineItems: { nodes: pr.readyAt ? [{ createdAt: pr.readyAt }] : [] },
+        reviews: { nodes: (pr.reviews ?? []).map((r) => ({ state: r.state, authorAssociation: r.association ?? "MEMBER", submittedAt: r.at, author: { login: r.author ?? "reviewer" }, commit: { oid: r.commit } })) },
+        commits: { nodes: (pr.commits ?? []).map((c) => ({ commit: { id: `c-${c.oid}`, oid: c.oid, committedDate: c.at, statusCheckRollup: c.contexts?.length ? { contexts: page(c.contexts.map(contextNode), null, 100) } : null } })) },
+      };
+    });
+    return { rateLimit, nodes };
+  }
+  if (operation === "MoreContexts") {
+    const commit = Object.values(state.repos).flatMap((r) => Object.values(r.issues)).flatMap((i) => i.prs ?? []).flatMap((p) => p.commits ?? []).find((c) => `c-${c.oid}` === variables.id);
+    return { rateLimit, node: { statusCheckRollup: { contexts: page(commit.contexts.map(contextNode), variables.after, 100) } } };
+  }
+  const name = `${variables.owner}/${variables.name}`;
+  failing(name);
+  const found = findRepo(state, name);
+  if (!found) fail(`GraphQL: Could not resolve to a Repository with the name '${name}'. (repository)`);
+  const [repo, repoState] = found;
+  if (operation === "OneIssue" || operation === "BlockedComments") {
+    const issue = repoState.issues[variables.number];
+    if (!issue) fail(`GraphQL: Could not resolve to an Issue with the number of ${variables.number}. (repository.issue)`);
+    return { rateLimit, repository: { issue: operation === "OneIssue" ? issueNode(repo, repoState, issue) : { comments: { nodes: (issue.comments ?? []).map((c) => ({ body: c.body, authorAssociation: c.association ?? "OWNER", createdAt: c.at ?? now() })) } } } };
+  }
+  const wanted = operation === "OpenIssues" ? "OPEN" : "CLOSED";
+  const issues = Object.values(repoState.issues).filter((i) => (i.state ?? "OPEN") === wanted && i.labels.some((l) => variables.labels.includes(l)) && (!variables.since || (i.updatedAt ?? i.createdAt) >= variables.since));
+  return { rateLimit, repository: { issues: page(issues.map((i) => issueNode(repo, repoState, i)), variables.after, 50) } };
+}
+
+function page(items, after, size) {
+  const start = after ? Number(after) : 0;
+  return { pageInfo: { hasNextPage: start + size < items.length, endCursor: String(start + size) }, nodes: items.slice(start, start + size) };
+}
+
+function rest(method, path) {
+  if (path === "user") return { login: state.login ?? "coach" };
+  const [, name, rest = ""] = /^repos\/([^/]+\/[^/?]+)\/?(.*)$/.exec(path);
+  failing(name);
+  if (!findRepo(state, name)) fail("gh: Not Found (HTTP 404)");
+  if (method !== "GET" && state.readOnly) fail("gh: Must have push access (HTTP 403)");
+  if (rest === "") return { permissions: { push: !state.readOnly }, has_issues: true };
+  return change((s) => {
+    const [, repo] = findRepo(s, name);
+    let m;
+    if (/^labels(\?|$)/.test(rest)) {
+      if (method === "GET") return (repo.labels ?? []).map((l) => ({ name: l }));
+      repo.labels = [...(repo.labels ?? []), input.name];
+      return { name: input.name };
+    }
+    if (rest === "issues") {
+      const number = Math.max(0, ...Object.keys(repo.issues).map(Number)) + 1;
+      repo.issues[number] = { number, title: input.title, body: input.body, labels: input.labels, createdAt: now(), events: input.labels.map((label) => ({ type: "added", label, at: now() })) };
+      return { number, html_url: `https://github.com/${name}/issues/${number}` };
+    }
+    if ((m = /^issues\/(\d+)\/labels(?:\/(.+))?$/.exec(rest))) {
+      const issue = repo.issues[m[1]];
+      const names = m[2] ? [decodeURIComponent(m[2])] : input.labels;
+      const type = method === "DELETE" ? "removed" : "added";
+      if (type === "removed" && !issue.labels.includes(names[0])) {
+        rmdirSync(`${statePath}.lock`); // exiting skips the cleanup
+        fail("gh: Label does not exist (HTTP 404)");
+      }
+      issue.labels = type === "removed" ? issue.labels.filter((l) => !names.includes(l)) : [...new Set([...issue.labels, ...names])];
+      issue.events = [...(issue.events ?? []), ...names.map((label) => ({ type, label, at: now() }))];
+      issue.updatedAt = now();
+      return issue.labels.map((l) => ({ name: l }));
+    }
+    if ((m = /^issues\/(\d+)\/comments$/.exec(rest))) {
+      const target = repo.issues[m[1]] ?? Object.values(repo.issues).flatMap((i) => i.prs ?? []).find((p) => p.number === Number(m[1]));
+      target.comments = [...(target.comments ?? []), { body: input.body, at: now() }];
+      return { id: 1 };
+    }
+    const commits = Object.values(repo.issues).flatMap((i) => i.prs ?? []).flatMap((p) => p.commits ?? []);
+    if ((m = /^statuses\/(\w+)$/.exec(rest))) {
+      const commit = commits.find((c) => c.oid === m[1]);
+      commit.contexts = [...(commit.contexts ?? []).filter((c) => c.context !== input.context), { context: input.context, state: input.state.toUpperCase(), description: input.description, at: now() }];
+      return { state: input.state };
+    }
+    if ((m = /^commits\/(\w+)\/status/.exec(rest))) return { statuses: (commits.find((c) => c.oid === m[1])?.contexts ?? []).filter((c) => c.context) };
+    return fail(`fake gh: unsupported ${method} ${path}`);
+  });
+}
+
+if (args[1] === "graphql") print({ data: graphql(input) });
+else {
+  const method = args[args.indexOf("--method") + 1];
+  const result = rest(method, args[args.indexOf("--method") + 2]);
+  if (method !== "DELETE" || result) print(result);
+}

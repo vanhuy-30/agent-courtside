@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { parseConfig, SAMPLE_CONFIG } from "../../src/core/config.ts";
+
+const good = `language: vi
+limits:
+  active_projects: 2
+  running_tasks: 3
+  review_queue: 3
+  heavy_jobs: 1
+  min_free_memory_percent: 20
+  fouls_before_stop: 2
+  stale_hours: 24
+projects:
+  - id: shop-app
+    name: Shop App
+    code: SHOP
+    repo: acme/shop-app
+    path: ~/Develops/shop-app
+    stack: flutter
+    priority: 1
+    active: true
+`;
+const problems = (text: string) => {
+  const result = parseConfig(text);
+  return result.ok ? [] : result.problems.map((p) => [p.code, p.field, p.line]);
+};
+
+describe("config", () => {
+  it("reads a correct file, with AO off by default", () => {
+    expect(parseConfig(good)).toMatchObject({ ok: true, config: { language: "vi", projects: [{ id: "shop-app", priority: 1 }], ao: { enabled: false } } });
+    expect(parseConfig(`${good}ao:\n  enabled: true\n`)).toMatchObject({ ok: true, config: { ao: { enabled: true } } });
+  });
+  it("accepts the sample that setup writes", () => expect(parseConfig(SAMPLE_CONFIG).ok).toBe(true));
+  it.each([
+    ["running_tasks: 3", "running_tasks: 9", ["config.invalid", "limits.running_tasks", 4]],
+    ["running_tasks: 3", "running_tasks: three", ["config.invalid", "limits.running_tasks", 4]],
+    ["language: vi", "language: fr", ["config.invalid", "language", 1]],
+    ["code: SHOP", "code: Shop", ["config.invalid", "projects[0].code", 13]],
+    ["id: shop-app", "id: Shop_App", ["config.invalid", "projects[0].id", 11]],
+    ["repo: acme/shop-app", "repo: shop-app", ["config.invalid", "projects[0].repo", 14]],
+    ["repo: acme/shop-app", "repo: acme/..", ["config.invalid", "projects[0].repo", 14]],
+    ["stack: flutter", "stack: cobol", ["config.invalid", "projects[0].stack", 16]],
+    ["active: true", "active: yes please", ["config.invalid", "projects[0].active", 18]],
+    ["    active: true\n", "", ["config.missing", "projects[0].active", 11]],
+    ["  stale_hours: 24", "  stale_hour: 24", ["config.unknown_field", "limits.stale_hour", 9]],
+  ])("reports the line and field when %s becomes %s", (from, to, expected) => expect(problems(good.replace(from, to))).toContainEqual(expected));
+  it("reports a repeated project", () => {
+    const twice = `${good}${good.slice(good.indexOf("  - id"))}`;
+    expect(problems(twice)).toEqual([["config.duplicate", "projects[1].id", 19], ["config.duplicate", "projects[1].code", 21], ["config.duplicate", "projects[1].repo", 22]]);
+  });
+  it("reports broken YAML and files of another shape", () => {
+    expect(problems("language: [vi")[0]?.[0]).toBe("config.syntax");
+    expect(problems("- a")).toEqual([["config.not_a_map", "-", 1]]);
+    expect(problems("")).toEqual([["config.not_a_map", "-", 1]]);
+  });
+});
