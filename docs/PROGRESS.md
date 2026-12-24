@@ -3,7 +3,7 @@
 Phiên sau đọc file này trước rồi làm tiếp, không làm lại từ đầu.
 
 - **Nhánh:** `build/v0.1` (tách từ `m0-verification`, nên có sẵn commit của M0)
-- **Mốc đang làm:** M1–M4 đã xong. Đang kiểm tra lần cuối theo mục 0 của spec
+- **Mốc đang làm:** M1–M4 đã xong. PR sẵn sàng cho chủ repo review
 
 ## M0: Kiểm chứng
 Đã xong, xem `docs/findings.md`.
@@ -57,6 +57,18 @@ Phiên sau đọc file này trước rồi làm tiếp, không làm lại từ �
 | `sync` với `ao` giả, ghi lên GitHub thật (repo thử) | Lần 1 ghi `courtside/review=failure` lên đúng commit `b508fb6`. Lần 2: "Không có kết quả review mới", không thêm gì |
 | AO tắt, không cài, không chạy, trả lời sai định dạng | Chỉ mất phần thông tin AO |
 
+## Kiểm tra lần cuối
+Đã xong.
+
+- **Tự review:** hai agent phụ review độc lập theo `reviewer.md`, một cho lõi, CLI và server, một cho giao diện. Tìm ra 26 vấn đề khác nhau, tất cả đã sửa và hầu hết có test riêng. Đáng kể nhất:
+  - UI đứng mãi ở "Đang tải" ngay sau `setup`, vì config mẫu chưa có dự án.
+  - `next` bỏ qua `Depends on` viết dạng `project-id#12` hoặc không đọc được, và có thể đề xuất task đụng file khi `Files in scope` là một câu lẫn dấu backtick.
+  - PR nháp fail nhiều lần không được nêu ở "Cần bạn".
+  - Hai lần kéo thả gần nhau làm thẻ đầu tiên nhảy về chỗ cũ dù đã lưu.
+  - Lý do Blocked cũ hiện lại khi task bị chặn lần nữa bằng tay.
+  - Chạy `setup` từ bản đã cài làm mất giao diện khi thư mục home là liên kết.
+- **Bản clone sạch từ GitHub:** `npm ci`, typecheck, lint, 298 test đơn vị, build (`plugin/dist` không đổi), `claude plugin validate --strict` cho cả hai, 57 test trình duyệt đều pass trên macOS. CI chạy đúng các lệnh này trên Ubuntu và macOS.
+
 ## Quyết định đã tự đưa ra
 
 - **Khóa việc nặng** là hàng đợi có đánh số, mỗi tiến trình một file. Không có bước "cướp khóa", nên hai người chờ cùng dọn một người giữ đã chết cũng không thể cùng chạy.
@@ -82,6 +94,17 @@ Giao diện:
 - **Đọc không cần token, ghi thì cần.** Cả hai đều kiểm tra `Host`.
 - **Config được đọc lại ở mỗi lượt**, nên sửa file là giao diện đổi theo.
 - **Playwright ghim ở 1.66.0**. Ảnh chụp chỉ được tạo lại khi có `UPDATE_SCREENSHOTS=1`, vì điểm ảnh khác nhau giữa các hệ điều hành.
+
+- **`+n` trên sân** mở `/board?zone=…`, chỉ hiện đúng khu vực đó.
+- **Chưa đọc được repo nào** thì không hiện bảng điểm, vì số 0 sẽ bị hiểu là "không có gì chờ bạn".
+- **Comment HTML trong issue hiện nguyên chữ** trong ngăn chi tiết, vì agent nhận phiếu giao việc cũng đọc chúng.
+- **Chú thích khu vực sơn** là "CI pass/không CI", dài hơn mockup, vì spec tính cả PR không có CI.
+
+Lõi, thêm sau khi review:
+
+- **Dòng `Depends on` không đọc được** giữ task lại với lý do "Không đọc được …", thay vì bị bỏ qua. "Không có", "none" thì tính là không phụ thuộc.
+- **`doctor` chạy từ bản đã cài** so với bản plugin mới nhất nằm cạnh bản mà `setup` đã chép. Không tìm thấy thì báo là không so được.
+- **Một việc nặng thử lại nhiều lần** chỉ tính là một việc đang chờ bộ nhớ.
 
 AO:
 

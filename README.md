@@ -108,7 +108,7 @@ Reviews are stored as a commit status named `courtside/review`. A new commit the
 
 ## The board
 
-`courtside ui` opens three pages: the court (what is happening now), the board (every task by status) and the season (projects over the last 30 days). Click a task for its details, to answer a question, to change its priority or status, or to copy an assignment you can paste into an agent. On the board you can also drag cards, or use their menu with the keyboard.
+`courtside ui` opens three pages: the court (what is happening now), the board (every task by status) and the season (one line per project). Click a task for its details, to answer a question, to change its priority or status, or to copy an assignment you can paste into an agent. On the board you can also drag cards, or use their menu with the keyboard.
 
 It follows your system's light or dark theme and refreshes every minute while the page is visible. When GitHub cannot be reached, it keeps showing the last data, says how old it is, and locks changes.
 
