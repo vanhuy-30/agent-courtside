@@ -55,6 +55,8 @@ describe("needs you", () => {
     ]);
   });
   it("lists a task once, under its first reason", () => {
+    const draft = make(5, "doing", { prs: [rawPr({ isDraft: true, commits: [commit("a", [check("FAILURE")]), commit("b", [check("FAILURE")])] })] });
+    expect(needsOf([draft], limits, now, none).map((n) => n.kind)).toEqual(["fouls"]);
     // The fouled task has also been waiting for longer than stale_hours.
     expect(needsOf([fouled], limits, now, none).map((n) => n.kind)).toEqual(["fouls"]);
   });

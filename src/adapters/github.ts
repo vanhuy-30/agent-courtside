@@ -189,7 +189,7 @@ const MORE_CONTEXTS = `query MoreContexts($id: ID!, $after: String) {
 
 const COMMENTS = `query BlockedComments($owner: String!, $name: String!, $number: Int!) {
   ${RATE}
-  repository(owner: $owner, name: $name) { issue(number: $number) { comments(last: 50) { nodes { body authorAssociation } } } }
+  repository(owner: $owner, name: $name) { issue(number: $number) { comments(last: 50) { nodes { body authorAssociation createdAt } } } }
 }`;
 
 interface ContextNode {
@@ -268,9 +268,14 @@ async function loadPrDetails(prs: readonly RawPr[]): Promise<void> {
   );
 }
 
+/** Courtside writes the reason just before it sets the label. */
+const REASON_BEFORE_LABEL_MS = 2 * 60_000;
+
 async function loadBlockedReason(issue: RawIssue): Promise<void> {
-  const data = await graphql<{ repository: { issue: { comments: Connection<{ body: string; authorAssociation: string }> } | null } | null }>(COMMENTS, { ...split(issue.repo), number: issue.number });
-  const comment = nodes(data.repository?.issue?.comments).filter((c) => isTrusted(c.authorAssociation) && c.body.startsWith(BLOCKED_MARK)).at(-1);
+  const data = await graphql<{ repository: { issue: { comments: Connection<{ body: string; authorAssociation: string; createdAt: string }> } | null } | null }>(COMMENTS, { ...split(issue.repo), number: issue.number });
+  // Someone may block a task again by hand. The reason of the last time would then be wrong.
+  const blockedAt = Math.max(0, ...issue.labelEvents.filter((e) => e.type === "added" && e.label === label("blocked")).map((e) => Date.parse(e.at)));
+  const comment = nodes(data.repository?.issue?.comments).filter((c) => isTrusted(c.authorAssociation) && c.body.startsWith(BLOCKED_MARK) && Date.parse(c.createdAt) >= blockedAt - REASON_BEFORE_LABEL_MS).at(-1);
   issue.blockedReason = comment ? comment.body.slice(BLOCKED_MARK.length).trim().replace(/^\*\*Blocked:\*\*\s*/, "") : null;
 }
 
@@ -343,12 +348,21 @@ export async function createIssue(repo: string, input: { title: string; body: st
   return { number: issue.number, url: issue.html_url };
 }
 
+/** A label that is already gone is what we want: someone else changed the task at the same time. */
+async function removeLabel(path: string): Promise<void> {
+  try {
+    await rest("DELETE", path);
+  } catch (error) {
+    if (!(error instanceof CourtsideError && error.detail.code === "error.not_found")) throw error;
+  }
+}
+
 /** Adds the new label before it removes the old ones, so the issue never loses its place. */
 export async function swapLabel(ref: Ref, current: readonly string[], family: readonly (StatusLabel | Priority)[], next: StatusLabel | Priority): Promise<void> {
   const path = `repos/${ref.repo}/issues/${ref.number}/labels`;
   if (!current.includes(label(next))) await rest("POST", path, { labels: [label(next)] });
   for (const old of family) {
-    if (old !== next && current.includes(label(old))) await rest("DELETE", `${path}/${encodeURIComponent(label(old))}`);
+    if (old !== next && current.includes(label(old))) await removeLabel(`${path}/${encodeURIComponent(label(old))}`);
   }
 }
 

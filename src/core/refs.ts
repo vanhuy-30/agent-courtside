@@ -22,14 +22,20 @@ export function parseRef(text: string, config: Pick<Config, "projects">): Ref | 
 /** GitHub treats repository names as case-insensitive. */
 export const sameRepo = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
-/** Reads `#12`, `owner/repo#12` and issue links out of a "Depends on" line. */
-export function dependencyRefs(line: string, ownRepo: string): string[] {
+export type ProjectNames = readonly { id: string; repo: string }[];
+
+/** Is this `owner/repo#12`? A dependency may also be text that names no issue. */
+export const isRepoRef = (text: string): boolean => REPO_REF.test(text);
+
+/** Reads `#12`, `owner/repo#12`, `project-id#12` and issue links out of a "Depends on" line. */
+export function dependencyRefs(line: string, ownRepo: string, projects: ProjectNames): string[] {
   const found: string[] = [];
   const pattern =
-    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+)|([A-Za-z0-9-]+\/[\w.-]+)#(\d+)|(?<![\w/])#(\d+)/g;
+    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+)|([A-Za-z0-9-]+\/[\w.-]+)#(\d+)|(?<![\w./-])([a-z0-9][a-z0-9-]*)#(\d+)|(?<![\w/])#(\d+)/g;
   for (const m of line.matchAll(pattern)) {
-    const repo = m[1] ?? m[3] ?? ownRepo;
-    found.push(`${repo}#${Number(m[2] ?? m[4] ?? m[5])}`);
+    // An unknown project id stays as it is, and then counts as unreadable.
+    const repo = m[1] ?? m[3] ?? (m[5] === undefined ? ownRepo : (projects.find((p) => p.id === m[5])?.repo ?? m[5]));
+    found.push(`${repo}#${Number(m[2] ?? m[4] ?? m[6] ?? m[7])}`);
   }
   return found;
 }

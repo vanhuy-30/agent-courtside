@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { createWorld } from "../fixtures/world.ts";
 import { courtside, start } from "./program.ts";
@@ -27,6 +27,52 @@ describe("setup", () => {
     await courtside(world, "setup");
     expect(readFileSync(join(world.home, "config.yaml"), "utf8")).toBe(config);
     expect(readFileSync(join(world.home, "bin", "courtside.mjs"), "utf8")).not.toBe("old");
+  });
+});
+
+describe("the installed copy", () => {
+  const setUp = async (link = false) => {
+    const world = createWorld();
+    if (link) {
+      renameSync(world.home, `${world.home}-real`);
+      symlinkSync(`${world.home}-real`, world.home);
+    }
+    await courtside(world, "setup");
+    const program = join(world.home, "bin", "courtside");
+    const installed = (...args: string[]) => spawnSync(program, args, { encoding: "utf8", env: world.env });
+    const copy = () => (JSON.parse(installed("doctor", "--json").stdout) as Doctor).checks.map((c) => c.code).find((c) => c.startsWith("cli.doctor.bin"));
+    return { world, program, installed, copy };
+  };
+  it("can run setup itself, also when the home folder is a link", async () => {
+    for (const link of [false, true]) {
+      const { world, installed } = await setUp(link);
+      expect(installed("setup")).toMatchObject({ status: 0, stderr: "" });
+      expect(existsSync(join(world.home, "bin", "ui", "index.html"))).toBe(true);
+    }
+  });
+  it("works through a link on PATH", async () => {
+    const { world, program } = await setUp();
+    const link = join(world.root, "courtside");
+    symlinkSync(program, link);
+    expect(execFileSync(link, ["version"], { encoding: "utf8" })).toMatch(/^\d/);
+  });
+  it("knows when the plugin has a newer version", async () => {
+    const { world, copy } = await setUp();
+    expect(copy()).toBe("cli.doctor.bin");
+    const version = (v: string, text: string): string => {
+      const path = join(world.root, "plugins", v, "dist", "courtside.mjs");
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, text);
+      return path;
+    };
+    const old = version("0.1.0", readFileSync(join(world.home, "bin", "courtside.mjs"), "utf8"));
+    utimesSync(old, 1, 1);
+    writeFileSync(join(world.home, "bin", "source.txt"), old);
+    expect(copy()).toBe("cli.doctor.bin");
+    version("0.2.0", "newer");
+    expect(copy()).toBe("cli.doctor.bin_old");
+    writeFileSync(join(world.home, "bin", "source.txt"), "/nowhere/0.1.0/dist/courtside.mjs");
+    expect(copy()).toBe("cli.doctor.bin_unknown");
   });
 });
 

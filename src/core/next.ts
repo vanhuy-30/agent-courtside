@@ -1,5 +1,6 @@
 import { scopesOverlap } from "./globs.ts";
 import { refKey, sameRepo } from "./refs.ts";
+import { hasFouledOut } from "./task.ts";
 import type { Config, Message, Task } from "./types.ts";
 
 export type DependencyState = "done" | "not_on_default_branch" | "open" | "unknown";
@@ -67,7 +68,7 @@ export function planNext({ tasks, config, dependencies }: NextInput): NextResult
   const handleFirst: NextResult["handleFirst"] = [
     ...tasks.filter((t) => t.status === "blocked").sort(byAge).map((t) => ({ ref: t.ref, reason: t.blockedReason ? { code: "next.blocked", params: { reason: t.blockedReason } } : { code: "next.blocked_no_reason" } })),
     ...(reviewFull ? [{ ref: null, reason: { code: "next.review_full", params: { count: waiting.length, limit: limits.review_queue } } }] : []),
-    ...tasks.filter((t) => t.status === "review" && t.pr?.fouledOut).sort(byAge).map((t) => ({ ref: t.ref, reason: { code: "next.fouls", params: { count: t.pr?.fouls ?? 0 } } })),
+    ...tasks.filter(hasFouledOut).sort(byAge).map((t) => ({ ref: t.ref, reason: { code: "next.fouls", params: { count: t.pr?.fouls ?? 0 } } })),
   ];
 
   const known = new Map(tasks.map((t) => [taskKey(t), t]));

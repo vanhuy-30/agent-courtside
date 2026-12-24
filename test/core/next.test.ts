@@ -72,6 +72,13 @@ describe("what to run next", () => {
 });
 
 describe("what to handle first", () => {
+  it("skips when the scope of a task is not clear", () => {
+    const running = make("doing", { body: body("lib/cart/item.dart") });
+    expect(reasons([running, make("ready", { body: body("lib/other/** (not `lib/other/x`)") })])).toEqual(["next.overlap"]);
+  });
+  it("skips when a dependency cannot be read", () => {
+    expect(reasons([make("ready", { body: body("x", { depends: "the login task" }) })])).toEqual(["next.depends_unknown"]);
+  });
   it("lists Blocked, then a full review queue, then fouls", () => {
     const fouled = make("doing", { prs: [rawPr({ commits: [commit("a", [check("FAILURE")]), commit("b", [check("FAILURE")])] })] });
     const queue = [1, 2, 3].map(() => make("doing", withPr([check("SUCCESS")])));

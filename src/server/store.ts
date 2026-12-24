@@ -46,6 +46,7 @@ export class Store {
   private agentsProblem: Message | null = null;
   /** Commits whose AO review is already on GitHub. */
   private readonly settled = new Set<string>();
+  private readonly lastWrite = new Map<string, Promise<unknown>>();
   private refreshing: Promise<void> | null = null;
   private lastRefresh = 0;
   private lastViewer = 0;
@@ -73,7 +74,7 @@ export class Store {
   async state(): Promise<ServerState> {
     this.lastViewer = Date.now();
     this.readConfig();
-    if (!this.config) return this.setupState();
+    if (!this.config?.projects.length) return this.setupState();
     this.refreshIfDue();
     return this.boardState(this.config);
   }
@@ -86,8 +87,17 @@ export class Store {
     return this.refreshing;
   }
 
-  /** Runs a write, then reads that project again. */
-  async write(projectId: string, action: () => Promise<unknown>): Promise<void> {
+  /**
+   * Runs a write, then reads that project again. Writes to one project take turns: a second one
+   * would make the first one's reading outdated, and the card would seem to jump back.
+   */
+  write(projectId: string, action: () => Promise<unknown>): Promise<void> {
+    const turn = (this.lastWrite.get(projectId) ?? Promise.resolve()).then(() => this.writeNow(projectId, action));
+    this.lastWrite.set(projectId, turn.catch(() => undefined));
+    return turn;
+  }
+
+  private async writeNow(projectId: string, action: () => Promise<unknown>): Promise<void> {
     const bump = (): void => void this.writes.set(projectId, (this.writes.get(projectId) ?? 0) + 1);
     bump();
     try {
@@ -122,7 +132,8 @@ export class Store {
     const language = /^\s*"?language"?:\s*["']?(vi|en)\b/m.exec(this.configText ?? "")?.[1] as Language | undefined;
     const missing = this.configText === null;
     const error = this.configError;
-    return { kind: "setup", language: language ?? null, configPath: configPath(), error: missing || !error ? null : { detail: error.detail, reasons: error.reasons }, command: this.setupCommand };
+    const step = this.config ? "projects" : missing ? "config" : "fix";
+    return { kind: "setup", step, language: language ?? null, configPath: configPath(), error: missing || !error ? null : { detail: error.detail, reasons: error.reasons }, command: this.setupCommand };
   }
 
   // ---- Reading GitHub ----

@@ -40,8 +40,10 @@ export interface FakeIssue {
   updatedAt?: string;
   closedAt?: string;
   closedBy?: { number: number; base?: string };
+  /** Shown when read, but already removed. */
+  staleLabels?: string[];
   events?: { type: "added" | "removed"; label: string; at: string }[];
-  comments?: { body: string; association?: string }[];
+  comments?: { body: string; association?: string; at?: string }[];
   prs?: FakePr[];
 }
 export interface FakeState {
@@ -50,6 +52,8 @@ export interface FakeState {
   offline?: boolean;
   loggedOut?: boolean;
   readOnly?: boolean;
+  /** Makes every call this slow, to try what happens in between. */
+  delayMs?: number;
   remaining?: number;
   log?: string;
 }

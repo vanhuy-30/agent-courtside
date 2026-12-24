@@ -30,8 +30,18 @@ describe("reading a task", () => {
   it("lists paths in scope, with or without backticks", () => {
     expect(filesInScope("## Files in scope\n- lib/a/**\n- `lib/b.dart` (new)\n* `x`, `y`\n\n## Out of scope\n- z")).toEqual(["lib/a/**", "lib/b.dart", "x", "y"]);
   });
+  it.each([
+    ["lib/cart/** (not `lib/cart/legacy`)", ["lib/cart/** (not `lib/cart/legacy`)"]],
+    ["lib/a,lib/b", ["lib/a", "lib/b"]],
+    ["src/{a,b}/**", ["src/{a,b}/**"]],
+    ["[ ] `lib/a`", ["lib/a"]],
+  ])("never narrows the scope %s", (line, expected) => expect(filesInScope(`## Files in scope\n- ${line}`)).toEqual(expected));
+  it("knows project ids, and keeps a line it cannot read", () => {
+    const text = "## Depends on\n- orders-api#20\n- blog#3\n- GH-14\n- the login task\n- Không có";
+    expect(dependsOn(text, "acme/shop", [{ id: "orders-api", repo: "acme/orders" }])).toEqual(["acme/orders#20", "blog#3", "GH-14", "the login task"]);
+  });
   it("lists dependencies in every form", () => {
     const text = "## Depends on\n- #12\n- acme/api#7\n- https://github.com/acme/web/issues/3\n- #12\n- none";
-    expect(dependsOn(text, "acme/shop")).toEqual(["acme/shop#12", "acme/api#7", "acme/web#3"]);
+    expect(dependsOn(text, "acme/shop", [])).toEqual(["acme/shop#12", "acme/api#7", "acme/web#3"]);
   });
 });

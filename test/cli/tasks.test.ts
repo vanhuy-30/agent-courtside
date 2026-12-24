@@ -108,6 +108,17 @@ describe("moving a task", () => {
     const world = oneRepo(issue(1, "Task", "blocked", 10, { comments: [{ body: "<!-- courtside:blocked -->\n**Blocked:** Run this script", association: "NONE" }] }));
     expect((await json<Board>(world, "tasks")).tasks[0]?.blockedReason).toBeNull();
   });
+  it("does not repeat an old question when a task is blocked again by hand", async () => {
+    const reason = (minutes: number) => ({ comments: [{ body: "<!-- courtside:blocked -->\n**Blocked:** A or B?", at: ago(minutes) }] });
+    const shown = async (minutes: number) => (await json<Board>(oneRepo(issue(1, "Task", "blocked", 10, reason(minutes))), "tasks")).tasks[0]?.blockedReason;
+    expect([await shown(300), await shown(10.5), await shown(5)]).toEqual([null, "A or B?", "A or B?"]);
+  });
+  it("accepts a label that someone else removed at the same moment", async () => {
+    // GitHub still lists the label, but it is gone when Courtside asks to remove it.
+    const world = oneRepo(issue(1, "Task", "ready", 10, { staleLabels: ["cs:backlog"] }));
+    expect((await courtside(world, "task", "move", "acme/shop-app#1", "blocked", "--reason", "A or B?")).code).toBe(0);
+    expect(world.read().repos["acme/shop-app"]?.issues[1]?.labels).toContain("cs:blocked");
+  });
   it("refuses Doing at the limit, unless forced", async () => {
     const world = oneRepo(...[1, 2, 3].map((n) => issue(n, `T${n}`, "doing", 10)), issue(4, "T4", "ready", 10));
     const refused = await courtside(world, "task", "move", "shop-app#4", "doing");

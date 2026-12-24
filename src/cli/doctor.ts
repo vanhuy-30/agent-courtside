@@ -58,7 +58,9 @@ export async function doctor(json: boolean): Promise<number> {
     const reasons = error instanceof CourtsideError ? error.reasons : [];
     checks.push({ level: "error", message: { code: "cli.doctor.config", params: { path: configPath() } }, detail: [toMessage(error), ...reasons] });
   }
-  checks.push(installedIsCurrent() ? { level: "ok", message: { code: "cli.doctor.bin", params: { path: binDir() } } } : { level: "warning", message: { code: "cli.doctor.bin_old", params: { path: binDir() } } });
+  const current = installedIsCurrent();
+  const code = current === null ? "cli.doctor.bin_unknown" : current ? "cli.doctor.bin" : "cli.doctor.bin_old";
+  checks.push({ level: current ? "ok" : "warning", message: { code, params: { path: binDir() } } });
 
   const ok = checks.every((c) => c.level !== "error");
   if (json) printJson({ ok, checks: checks.map((c) => ({ level: c.level, code: c.message.code, message: sayMessage(c.message), detail: (c.detail ?? []).map(sayMessage) })) });

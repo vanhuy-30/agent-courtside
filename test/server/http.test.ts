@@ -214,6 +214,28 @@ it("says so when the port is taken", async () => {
   expect(second.err).toContain(String(server.port));
 });
 
+describe("two writes close together", () => {
+  it("both answer with their own result", async () => {
+    const server = await open();
+    await loaded(server);
+    server.world.write((s) => (s.delayMs = 150));
+    const headers = await allowed(server);
+    const move = (number: number) => server.send("POST", `/api/tasks/acme/shop-app/${number}/status`, headers, { status: "backlog" });
+    const first = move(45);
+    await wait(250);
+    const answers = await Promise.all([first, move(46)]);
+    const status = (answer: Answer | undefined, number: number) => (JSON.parse(answer?.text ?? "{}") as BoardState).tasks.find((t) => t.number === number)?.status;
+    expect([status(answers[0], 45), status(answers[1], 45), status(answers[1], 46)]).toEqual(["backlog", "backlog", "backlog"]);
+  });
+});
+
+describe("right after setup", () => {
+  it("says that there are no projects instead of loading forever", async () => {
+    const server = await open({ state: { repos: {} } });
+    expect(await server.state()).toMatchObject({ kind: "setup", step: "projects", error: null, configPath: join(server.world.home, "config.yaml") });
+  });
+});
+
 describe("with agent-orchestrator", () => {
   const PR = "https://github.com/acme/shop-app/pull/131";
   const agents = {

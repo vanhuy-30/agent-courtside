@@ -10,8 +10,10 @@ const sources = readdirSync("src", { recursive: true, encoding: "utf8" }).filter
 
 describe("translations", () => {
   it("have the same keys and placeholders in both languages", () => {
-    const shape = (d: Record<string, string>) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, [...v.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort()]).sort());
+    const shape = (d: Record<string, string>) => Object.fromEntries(Object.entries(d).filter(([k]) => !k.endsWith("_one")).map(([k, v]) => [k, [...v.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort()]).sort());
     expect(shape(en)).toEqual(shape(vi));
+    // A text for "one" only exists beside the general one. Vietnamese rarely needs it.
+    for (const d of [en, vi]) expect(Object.keys(d).filter((k) => k.endsWith("_one") && !(k.slice(0, -4) in d))).toEqual([]);
   });
   it("cover every key the code names", () => {
     const groups = [...new Set(Object.keys(vi).map((k) => k.split(".")[0]))].join("|");
@@ -24,6 +26,7 @@ describe("translations", () => {
       status: ["backlog", "ready", "doing", "review", "blocked", "done"],
       ci: ["pass", "fail", "pending", "none"],
       review: ["pass", "changes", "none"],
+      agent: ["working", "needs_input", "no_signal"],
       memory: ["normal", "warning", "critical", "low", "unknown"],
       config: ["syntax", "not_a_map", "missing", "unknown_field", "invalid", "duplicate"],
       "next.depends": ["open", "unknown", "not_on_default_branch"],
@@ -34,6 +37,8 @@ describe("translations", () => {
   it("fill placeholders and show unknown keys", () => {
     expect(translate({ a: "{x} of {y}" }, "a", { x: 1 })).toBe("1 of {y}");
     expect(translate({}, "nope")).toBe("nope");
+    const tasks = { tasks: "{count} tasks", tasks_one: "1 task" };
+    expect([0, 1, 2].map((count) => translate(tasks, "tasks", { count }))).toEqual(["0 tasks", "1 task", "2 tasks"]);
   });
 });
 

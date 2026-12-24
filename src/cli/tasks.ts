@@ -24,7 +24,7 @@ function describe(task: Task): string {
     pr && `PR #${pr.number}`,
     pr && say(`ci.${pr.ci}`),
     pr && pr.review !== "none" && say(`review.${pr.review}`),
-    pr && pr.fouls > 0 && say(pr.fouls === 1 ? "cli.fouls_one" : "cli.fouls", { count: pr.fouls }),
+    pr && pr.fouls > 0 && say("cli.fouls", { count: pr.fouls }),
   ].filter(Boolean);
   return `${task.ref}  ${plain(task.title)}  (${facts.join(" · ")})`;
 }

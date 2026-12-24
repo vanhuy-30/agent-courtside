@@ -2,7 +2,7 @@
 import { label, PRIORITIES, sizeOf, STATUS_LABELS, statusLabelsOf } from "../core/labels.ts";
 import { capacityProblems, type DependencyState } from "../core/next.ts";
 import { checkReady } from "../core/ready.ts";
-import { parseRef, refKey, sameRepo, type Ref } from "../core/refs.ts";
+import { isRepoRef, parseRef, refKey, sameRepo, type Ref } from "../core/refs.ts";
 import { closedSince } from "../core/summary.ts";
 import { buildTask } from "../core/task.ts";
 import type { Config, Message, Priority, Project, RawIssue, Size, StatusLabel, Task } from "../core/types.ts";
@@ -22,7 +22,7 @@ export interface Board {
   errors: RepoError[];
 }
 
-const toTask = (issue: RawIssue, project: Project, config: Config): Task | null => buildTask(issue, project.id, config.limits.fouls_before_stop);
+const toTask = (issue: RawIssue, project: Project, config: Config): Task | null => buildTask(issue, project.id, config.limits.fouls_before_stop, config.projects);
 
 export async function loadProject(project: Project, config: Config, closedFrom: Date): Promise<Task[]> {
   const issues = await github.fetchRepo(project.repo, closedFrom);
@@ -50,6 +50,7 @@ export async function loadDependencies(tasks: readonly Task[]): Promise<Record<s
   const missing = [...wanted].filter(([key]) => !known.has(key));
   const states = await Promise.all(
     missing.map(async ([key, ref]): Promise<[string, DependencyState]> => {
+      if (!isRepoRef(ref)) return [key, "unknown"];
       const [repo = "", number = ""] = ref.split("#");
       return [key, await github.fetchDependency({ repo, number: Number(number) })];
     }),

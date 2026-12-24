@@ -1,6 +1,7 @@
 import { label, priorityOf, sizeOf, statusLabelsOf } from "./labels.ts";
 import { describePr, reviewClock } from "./pr.ts";
 import { checkReady, dependsOn, filesInScope } from "./ready.ts";
+import type { ProjectNames } from "./refs.ts";
 import type { LabelEvent, Message, PrInfo, RawIssue, RawPr, StatusLabel, Task, TaskStatus, Zone } from "./types.ts";
 
 const newest = <T,>(items: readonly T[], at: (item: T) => string): T | undefined =>
@@ -34,7 +35,7 @@ function since(issue: RawIssue, status: TaskStatus, pr: RawPr | undefined): stri
   return labelled ?? (status === "doing" && pr ? pr.createdAt : issue.createdAt);
 }
 
-export function buildTask(issue: RawIssue, projectId: string, foulLimit: number): Task | null {
+export function buildTask(issue: RawIssue, projectId: string, foulLimit: number, projects: ProjectNames = []): Task | null {
   const labels = statusLabelsOf(issue.labels);
   if (labels.length === 0) return null;
   const open = issue.prs.filter((p) => p.state === "OPEN");
@@ -79,6 +80,9 @@ export function buildTask(issue: RawIssue, projectId: string, foulLimit: number)
     warnings,
     readyProblems: checkReady({ body: issue.body, size, authorAssociation: issue.authorAssociation }),
     filesInScope: filesInScope(issue.body),
-    dependsOn: dependsOn(issue.body, issue.repo),
+    dependsOn: dependsOn(issue.body, issue.repo, projects),
   };
 }
+
+/** Draft pull requests count too: an agent may keep failing before it asks for a review. */
+export const hasFouledOut = (t: Task): boolean => (t.status === "review" || t.status === "doing") && Boolean(t.pr?.fouledOut);

@@ -52,6 +52,8 @@ export interface BoardState {
 }
 
 export interface SetupState {
+  /** What is missing: the config itself, a config that can be read, or the first project. */
+  step: "config" | "fix" | "projects";
   kind: "setup";
   language: Language | null;
   configPath: string;

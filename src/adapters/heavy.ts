@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import type { Config, Message } from "../core/types.ts";
@@ -22,12 +23,16 @@ export interface HeavyStatus {
   waiting: (Ticket & { reason: "queue" | "memory" })[];
 }
 
+/** Nobody runs and someone waits for memory. Then memory holds up everyone behind them too. */
+const memoryHolds = (tickets: readonly Ticket[]): boolean => !tickets.some((t) => t.state === "running") && tickets.some((t) => t.state === "memory");
+
 export function heavyStatus(capacity: number, queue = heavyQueue()): HeavyStatus {
   const tickets = queue.list();
+  const starved = memoryHolds(tickets);
   return {
     capacity,
     running: tickets.filter((t) => t.state === "running"),
-    waiting: tickets.filter((t) => t.state !== "running").map((t) => ({ ...t, reason: t.state === "memory" ? "memory" : "queue" })),
+    waiting: tickets.filter((t) => t.state !== "running").map((t) => ({ ...t, reason: t.state === "memory" || starved ? "memory" : "queue" })),
   };
 }
 
@@ -37,7 +42,8 @@ const timeoutsDir = (): string => ensureDir(join(locksDir(), "memory-timeouts"))
 
 function memoryTimeouts(): string[] {
   return readdirSync(timeoutsDir()).filter((f) => {
-    if (Date.now() - Number(f.split("-")[0]) <= TIMEOUT_MEMORY_MS) return true;
+    const at = statSync(join(timeoutsDir(), f), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    if (Date.now() - at <= TIMEOUT_MEMORY_MS) return true;
     removeTimeout(f);
     return false;
   });
@@ -51,10 +57,13 @@ function removeTimeout(file: string): void {
   }
 }
 
+/** The same command in the same folder is one job, however often an agent tries again. */
+const jobKey = (t: Pick<Ticket, "cwd" | "command">): string => createHash("sha256").update(JSON.stringify([t.cwd, t.command])).digest("hex").slice(0, 16);
+
 /** Heavy jobs held up by memory for over five minutes, or that gave up in the last thirty. */
 export function memoryStarved(status: HeavyStatus): number {
   const waiting = status.waiting.filter((t) => t.reason === "memory" && Date.now() - Date.parse(t.stateSince) > MEMORY_COMPLAIN_MS);
-  return waiting.length + memoryTimeouts().length;
+  return new Set([...waiting.map(jobKey), ...memoryTimeouts()]).size;
 }
 
 // ---- Running a job ----
@@ -91,8 +100,9 @@ async function waitForTurn(queue: TicketQueue, ticket: Ticket, options: RunOptio
       queue.update(ticket, "queued");
       enoughSince = null;
       const holder = ahead[0] as Ticket;
-      busy = { code: "run.busy_queue", params: { command: holder.command.join(" "), pid: holder.pid, since: new Date(holder.stateSince).toLocaleTimeString("en-GB") } };
-      tell({ code: "run.waiting_queue", params: busy.params ?? {} });
+      if (memoryHolds(ahead)) busy = { code: "run.busy_memory_queue", params: { count: ahead.length } };
+      else busy = { code: "run.busy_queue", params: { command: holder.command.join(" "), pid: holder.pid, since: new Date(holder.stateSince).toLocaleTimeString("en-GB") } };
+      tell({ code: busy.code === "run.busy_queue" ? "run.waiting_queue" : "run.waiting_memory_queue", params: busy.params ?? {} });
     } else if (options.ignoreMemory) return null;
     else if (Date.now() >= nextMeasure) {
       const reading = await measure(limits.min_free_memory_percent);
@@ -111,7 +121,7 @@ async function waitForTurn(queue: TicketQueue, ticket: Ticket, options: RunOptio
       }
     }
     if (Date.now() >= deadline && enoughSince === null) {
-      if (busy.code === "run.busy_memory") writeFileSync(join(timeoutsDir(), `${Date.now()}-${process.pid}`), "");
+      if (busy.code !== "run.busy_queue") writeFileSync(join(timeoutsDir(), jobKey(ticket)), "");
       return busy;
     }
     const left = deadline - Date.now();

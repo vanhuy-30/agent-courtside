@@ -1,5 +1,5 @@
 import { isTrusted } from "./labels.ts";
-import { dependencyRefs } from "./refs.ts";
+import { dependencyRefs, type ProjectNames } from "./refs.ts";
 import type { Message, Size } from "./types.ts";
 
 export const SECTIONS = ["Goal", "Files in scope", "Out of scope", "Done when", "Verify with", "Depends on"] as const;
@@ -36,19 +36,31 @@ const contentOf = (text: string): string =>
 const bullets = (text: string | undefined): string[] =>
   (text ?? "")
     .split("\n")
-    .map((l) => l.replace(/^\s*[-*+]\s+/, "").trim())
+    .map((l) => l.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "").replace(/^\[[ xX]\]\s+/, "").trim())
     .filter((l) => l !== "" && !/^(`{3,}|~{3,})/.test(l));
 
-/** Paths under "Files in scope". A bullet may add a remark after a backticked path. */
+/**
+ * Paths under "Files in scope". A bullet that starts with a backticked path may add a remark.
+ * Any other sentence stays whole, and `next` treats it as "might touch anything".
+ */
 export function filesInScope(body: string): string[] {
   return bullets(parseSections(body)["Files in scope"]).flatMap((line) => {
-    const quoted = [...line.matchAll(/`([^`]+)`/g)].map((m) => (m[1] as string).trim());
-    return quoted.length ? quoted : [line];
+    if (line.startsWith("`")) return [...line.matchAll(/`([^`]+)`/g)].map((m) => (m[1] as string).trim());
+    // Commas inside braces belong to the pattern.
+    return line.split(/,(?![^{]*\})/).map((p) => p.trim()).filter(Boolean);
   });
 }
 
-export function dependsOn(body: string, ownRepo: string): string[] {
-  const refs = bullets(parseSections(body)["Depends on"]).flatMap((line) => dependencyRefs(line, ownRepo));
+const NOTHING = /^(?:none|nothing|no|n\/a|không(?: có)?|-)\.?$/i;
+
+/** A line that names no issue is kept as text, so it holds the task back instead of being ignored. */
+export function dependsOn(body: string, ownRepo: string, projects: ProjectNames): string[] {
+  const refs = bullets(parseSections(body)["Depends on"])
+    .filter((line) => !NOTHING.test(line))
+    .flatMap((line) => {
+      const found = dependencyRefs(line, ownRepo, projects);
+      return found.length ? found : [line];
+    });
   return [...new Set(refs)];
 }
 

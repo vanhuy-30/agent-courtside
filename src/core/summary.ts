@@ -1,4 +1,5 @@
 import { readyOrder, runningProjects } from "./next.ts";
+import { hasFouledOut } from "./task.ts";
 import type { Config, Message, Project, Task, TaskStatus } from "./types.ts";
 
 export type NeedKind = "memory" | "blocked" | "agent_input" | "merge" | "fouls" | "review" | "stale";
@@ -74,7 +75,11 @@ export function needsOf(
     ...pick("blocked", "reply", (t) => t.status === "blocked", (t) => (t.blockedReason ? { code: "need.blocked", params: { reason: t.blockedReason } } : { code: "need.blocked_no_reason" })),
     ...pick("agent_input", "open_task", (t) => t.status !== "done" && extra.agentInput.includes(t.ref), (t) => ({ code: "need.agent_input", params: { title: t.title } })),
     ...pick("merge", "open_pr", (t) => t.zone === "rim", (t) => ({ code: "need.merge", params: { title: t.title } })),
-    ...pick("fouls", "open_checks", (t) => t.status === "review" && Boolean(t.pr?.fouledOut), (t) => ({ code: "need.fouls", params: { title: t.title, count: t.pr?.fouls ?? 0 } })),
+    ...pick("fouls", "open_checks", hasFouledOut, (t) => ({ code: "need.fouls", params: { title: t.title, count: t.pr?.fouls ?? 0 } })).map((need): Need => {
+      // When only a review asked for changes, the checks page shows nothing but green.
+      const failing = tasks.find((t) => t.ref === need.ref)?.pr?.ci === "fail";
+      return failing ? need : { ...need, action: "open_pr" };
+    }),
     ...pick("review", "open_pr", (t) => t.zone === "paint", (t) => ({ code: "need.review", params: { title: t.title } })),
     ...pick("stale", "open_task", (t) => isStale(t, limits.stale_hours, now), (t) => ({ code: "need.stale", params: { title: t.title } })),
   ];

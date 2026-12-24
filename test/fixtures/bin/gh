@@ -34,6 +34,7 @@ function change(edit) {
 
 const state = read();
 if (state.log) appendFileSync(state.log, `${JSON.stringify(args)}\n`);
+if (state.delayMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, state.delayMs);
 if (state.offline) fail("error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com");
 if (state.loggedOut) fail("To get started with GitHub CLI, please run:  gh auth login", 4);
 if (args[0] !== "api") fail(`fake gh: unsupported command ${args[0]}`);
@@ -120,7 +121,7 @@ function graphql({ query, variables }) {
   if (operation === "OneIssue" || operation === "BlockedComments") {
     const issue = repoState.issues[variables.number];
     if (!issue) fail(`GraphQL: Could not resolve to an Issue with the number of ${variables.number}. (repository.issue)`);
-    return { rateLimit, repository: { issue: operation === "OneIssue" ? issueNode(repo, repoState, issue) : { comments: { nodes: (issue.comments ?? []).map((c) => ({ body: c.body, authorAssociation: c.association ?? "OWNER" })) } } } };
+    return { rateLimit, repository: { issue: operation === "OneIssue" ? issueNode(repo, repoState, issue) : { comments: { nodes: (issue.comments ?? []).map((c) => ({ body: c.body, authorAssociation: c.association ?? "OWNER", createdAt: c.at ?? now() })) } } } };
   }
   const wanted = operation === "OpenIssues" ? "OPEN" : "CLOSED";
   const issues = Object.values(repoState.issues).filter((i) => (i.state ?? "OPEN") === wanted && i.labels.some((l) => variables.labels.includes(l)) && (!variables.since || (i.updatedAt ?? i.createdAt) >= variables.since));
@@ -156,6 +157,10 @@ function rest(method, path) {
       const issue = repo.issues[m[1]];
       const names = m[2] ? [decodeURIComponent(m[2])] : input.labels;
       const type = method === "DELETE" ? "removed" : "added";
+      if (type === "removed" && !issue.labels.includes(names[0])) {
+        rmdirSync(`${statePath}.lock`); // exiting skips the cleanup
+        fail("gh: Label does not exist (HTTP 404)");
+      }
       issue.labels = type === "removed" ? issue.labels.filter((l) => !names.includes(l)) : [...new Set([...issue.labels, ...names])];
       issue.events = [...(issue.events ?? []), ...names.map((label) => ({ type, label, at: now() }))];
       issue.updatedAt = now();
@@ -163,7 +168,7 @@ function rest(method, path) {
     }
     if ((m = /^issues\/(\d+)\/comments$/.exec(rest))) {
       const target = repo.issues[m[1]] ?? Object.values(repo.issues).flatMap((i) => i.prs ?? []).find((p) => p.number === Number(m[1]));
-      target.comments = [...(target.comments ?? []), { body: input.body }];
+      target.comments = [...(target.comments ?? []), { body: input.body, at: now() }];
       return { id: 1 };
     }
     const commits = Object.values(repo.issues).flatMap((i) => i.prs ?? []).flatMap((p) => p.commits ?? []);

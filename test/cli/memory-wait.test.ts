@@ -15,6 +15,18 @@ describe("waiting for memory", () => {
     expect(await waiting.done).toMatchObject({ code: 75, out: "" });
     expect(readdirSync(join(world.home, "locks", "memory-timeouts"))).toHaveLength(1);
   });
+  it("blames memory for the jobs in line too, and counts a job once however often it is tried", async () => {
+    const world = starved();
+    const first = start(world, ["run", "--wait", "4", "--", ...node("1")]);
+    await until(async () => (await locks(world)).waiting[0]?.reason === "memory", "a job that waits for memory");
+    const second = start(world, ["run", "--wait", "1", "--", ...node("2")]);
+    await until(async () => (await locks(world)).waiting.length === 2, "the second job");
+    expect((await locks(world)).waiting.map((w) => w.reason)).toEqual(["memory", "memory"]);
+    expect((await second.done).err).toContain("Thiếu bộ nhớ, còn 1 việc xếp trước");
+    await first.done;
+    await start(world, ["run", "--wait", "0", "--", ...node("1")]).done;
+    expect(readdirSync(join(world.home, "locks", "memory-timeouts"))).toHaveLength(2);
+  });
   it("runs at once with --ignore-memory", async () => {
     expect(await run(starved(), node("console.log('ran')")).done).toMatchObject({ code: 0, out: "ran\n" });
   });
