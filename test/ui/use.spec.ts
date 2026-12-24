@@ -169,3 +169,27 @@ test("speaks English when the config says so", async ({ open, page }) => {
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page).toHaveTitle("Court · Courtside");
 });
+
+test("the panel names the agent, and a waiting agent is listed after Blocked", async ({ open, page }) => {
+  await open("/", { ao: true, agents: { sessions: [{ id: "s2", harness: "codex", status: "needs_input", issueId: "acme/shop-app#42", activity: { lastActivityAt: ago(3) } }] } });
+  const needs = page.getByRole("complementary", { name: "Cần bạn (5)" });
+  await expect(needs.getByRole("listitem").nth(0)).toContainText("API #18");
+  await expect(needs.getByRole("listitem").nth(1)).toContainText("SHOP #42");
+  await needs.getByRole("listitem").nth(1).getByRole("link").click();
+  await expect(page.getByRole("dialog")).toContainText(/codex.*3 phút/);
+  await expectAccessible(page);
+});
+
+test("the board says so when agent-orchestrator does not answer", async ({ open, page }) => {
+  await open("/", { ao: true });
+  await expect(page.getByText(/Không đọc được agent-orchestrator/)).toBeVisible();
+  await expect(page.locator(".p")).toHaveCount(5);
+  await expectAccessible(page);
+});
+
+test("the bench marks what to run next", async ({ open, page }) => {
+  await open("/", { limits: { running_tasks: 5 } });
+  const bench = page.getByRole("region", { name: "Dự bị · Ready" }).getByRole("listitem");
+  await expect(bench).toHaveCount(4);
+  await expect(bench.filter({ hasText: "Nên chạy" })).toHaveText([/SHOP #45/, /API #20/]);
+});

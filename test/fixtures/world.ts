@@ -135,12 +135,20 @@ const PROJECTS = [
   { id: "blog-engine", name: "Blog Engine", code: "BLOG", repo: "acme/blog-engine", stack: "web", priority: 4 },
 ];
 
+export interface FakeAgents {
+  sessions?: unknown;
+  reviews?: Record<string, unknown>;
+  /** Printed as it is, to try broken answers. */
+  raw?: string;
+}
+
 export interface World {
   root: string;
   home: string;
   env: NodeJS.ProcessEnv;
   read: () => FakeState;
   write: (edit: (state: FakeState) => void) => void;
+  agents: (state: FakeAgents) => void;
   projectPath: (id: string) => string;
 }
 
@@ -149,6 +157,8 @@ export interface WorldOptions {
   language?: "vi" | "en";
   limits?: Record<string, number>;
   ao?: boolean;
+  /** What the fake `ao` answers. Without it, the fake says that AO is not running. */
+  agents?: FakeAgents;
   config?: string | null;
 }
 
@@ -157,6 +167,9 @@ export function createWorld(options: WorldOptions = {}): World {
   const home = join(root, "home");
   const statePath = join(root, "github.json");
   mkdirSync(home);
+  const agentsPath = join(root, "ao.json");
+  const agents = (value: FakeAgents): void => writeFileSync(agentsPath, JSON.stringify(value));
+  if (options.agents) agents(options.agents);
   const state = options.state ?? mockupState();
   writeFileSync(statePath, JSON.stringify({ ...state, log: join(root, "gh.log") }));
 
@@ -169,13 +182,14 @@ export function createWorld(options: WorldOptions = {}): World {
   return {
     root,
     home,
-    env: { ...process.env, COURTSIDE_HOME: home, FAKE_GH_STATE: statePath, PATH: `${resolve("test/fixtures/bin")}${delimiter}${process.env["PATH"] ?? ""}` },
+    env: { ...process.env, COURTSIDE_HOME: home, FAKE_GH_STATE: statePath, FAKE_AO_STATE: agentsPath, PATH: `${resolve("test/fixtures/bin")}${delimiter}${process.env["PATH"] ?? ""}` },
     read: () => JSON.parse(readFileSync(statePath, "utf8")) as FakeState,
     write: (edit) => {
       const current = JSON.parse(readFileSync(statePath, "utf8")) as FakeState;
       edit(current);
       writeFileSync(statePath, JSON.stringify(current));
     },
+    agents,
     projectPath: (id) => join(root, "code", id),
   };
 }

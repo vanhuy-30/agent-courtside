@@ -1004,14 +1004,14 @@ var require_foldFlowLines = __commonJS({
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
     var FOLD_QUOTED = "quoted";
-    function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+    function foldFlowLines(text2, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
       if (!lineWidth || lineWidth < 0)
-        return text;
+        return text2;
       if (lineWidth < minContentWidth)
         minContentWidth = 0;
       const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-      if (text.length <= endStep)
-        return text;
+      if (text2.length <= endStep)
+        return text2;
       const folds = [];
       const escapedFolds = {};
       let end = lineWidth - indent.length;
@@ -1028,14 +1028,14 @@ var require_foldFlowLines = __commonJS({
       let escStart = -1;
       let escEnd = -1;
       if (mode === FOLD_BLOCK) {
-        i = consumeMoreIndentedLines(text, i, indent.length);
+        i = consumeMoreIndentedLines(text2, i, indent.length);
         if (i !== -1)
           end = i + endStep;
       }
-      for (let ch; ch = text[i += 1]; ) {
+      for (let ch; ch = text2[i += 1]; ) {
         if (mode === FOLD_QUOTED && ch === "\\") {
           escStart = i;
-          switch (text[i + 1]) {
+          switch (text2[i + 1]) {
             case "x":
               i += 3;
               break;
@@ -1052,13 +1052,13 @@ var require_foldFlowLines = __commonJS({
         }
         if (ch === "\n") {
           if (mode === FOLD_BLOCK)
-            i = consumeMoreIndentedLines(text, i, indent.length);
+            i = consumeMoreIndentedLines(text2, i, indent.length);
           end = i + indent.length + endStep;
           split2 = void 0;
         } else {
           if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-            const next = text[i + 1];
-            if (next && next !== " " && next !== "\n" && next !== "	")
+            const next2 = text2[i + 1];
+            if (next2 && next2 !== " " && next2 !== "\n" && next2 !== "	")
               split2 = i;
           }
           if (i >= end) {
@@ -1069,12 +1069,12 @@ var require_foldFlowLines = __commonJS({
             } else if (mode === FOLD_QUOTED) {
               while (prev === " " || prev === "	") {
                 prev = ch;
-                ch = text[i += 1];
+                ch = text2[i += 1];
                 overflow = true;
               }
               const j = i > escEnd + 1 ? i - 2 : escStart - 1;
               if (escapedFolds[j])
-                return text;
+                return text2;
               folds.push(j);
               escapedFolds[j] = true;
               end = j + endStep;
@@ -1089,39 +1089,39 @@ var require_foldFlowLines = __commonJS({
       if (overflow && onOverflow)
         onOverflow();
       if (folds.length === 0)
-        return text;
+        return text2;
       if (onFold)
         onFold();
-      let res = text.slice(0, folds[0]);
+      let res = text2.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
         const fold = folds[i2];
-        const end2 = folds[i2 + 1] || text.length;
+        const end2 = folds[i2 + 1] || text2.length;
         if (fold === 0)
           res = `
-${indent}${text.slice(0, end2)}`;
+${indent}${text2.slice(0, end2)}`;
         else {
           if (mode === FOLD_QUOTED && escapedFolds[fold])
-            res += `${text[fold]}\\`;
+            res += `${text2[fold]}\\`;
           res += `
-${indent}${text.slice(fold + 1, end2)}`;
+${indent}${text2.slice(fold + 1, end2)}`;
         }
       }
       return res;
     }
-    function consumeMoreIndentedLines(text, i, indent) {
+    function consumeMoreIndentedLines(text2, i, indent) {
       let end = i;
       let start = i + 1;
-      let ch = text[start];
+      let ch = text2[start];
       while (ch === " " || ch === "	") {
         if (i < start + indent) {
-          ch = text[++i];
+          ch = text2[++i];
         } else {
           do {
-            ch = text[++i];
+            ch = text2[++i];
           } while (ch && ch !== "\n");
           end = i;
           start = i + 1;
-          ch = text[start];
+          ch = text2[start];
         }
       }
       return end;
@@ -3775,7 +3775,7 @@ ${pointer}
 var require_resolve_props = __commonJS({
   "node_modules/yaml/dist/compose/resolve-props.js"(exports) {
     "use strict";
-    function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIndent, startOnNewline }) {
+    function resolveProps(tokens, { flow, indicator, next: next2, offset, onError, parentIndent, startOnNewline }) {
       let spaceBefore = false;
       let atNewline = startOnNewline;
       let hasSpace = startOnNewline;
@@ -3804,7 +3804,7 @@ var require_resolve_props = __commonJS({
         }
         switch (token.type) {
           case "space":
-            if (!flow && (indicator !== "doc-start" || next?.type !== "flow-collection") && token.source.includes("	")) {
+            if (!flow && (indicator !== "doc-start" || next2?.type !== "flow-collection") && token.source.includes("	")) {
               tab = token;
             }
             hasSpace = true;
@@ -3883,10 +3883,10 @@ var require_resolve_props = __commonJS({
       }
       const last = tokens[tokens.length - 1];
       const end = last ? last.offset + last.source.length : offset;
-      if (reqSpace && next && next.type !== "space" && next.type !== "newline" && next.type !== "comma" && (next.type !== "scalar" || next.source !== "")) {
-        onError(next.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
+      if (reqSpace && next2 && next2.type !== "space" && next2.type !== "newline" && next2.type !== "comma" && (next2.type !== "scalar" || next2.source !== "")) {
+        onError(next2.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
       }
-      if (tab && (atNewline && tab.indent <= parentIndent || next?.type === "block-map" || next?.type === "block-seq"))
+      if (tab && (atNewline && tab.indent <= parentIndent || next2?.type === "block-map" || next2?.type === "block-seq"))
         onError(tab, "TAB_AS_INDENT", "Tabs are not allowed as indentation");
       return {
         comma,
@@ -4746,20 +4746,20 @@ var require_resolve_flow_scalar = __commonJS({
           res += fold;
           i = offset;
         } else if (ch === "\\") {
-          let next = source[++i];
-          const cc = escapeCodes[next];
+          let next2 = source[++i];
+          const cc = escapeCodes[next2];
           if (cc)
             res += cc;
-          else if (next === "\n") {
-            next = source[i + 1];
-            while (next === " " || next === "	")
-              next = source[++i + 1];
-          } else if (next === "\r" && source[i + 1] === "\n") {
-            next = source[++i + 1];
-            while (next === " " || next === "	")
-              next = source[++i + 1];
-          } else if (next === "x" || next === "u" || next === "U") {
-            const length = next === "x" ? 2 : next === "u" ? 4 : 8;
+          else if (next2 === "\n") {
+            next2 = source[i + 1];
+            while (next2 === " " || next2 === "	")
+              next2 = source[++i + 1];
+          } else if (next2 === "\r" && source[i + 1] === "\n") {
+            next2 = source[++i + 1];
+            while (next2 === " " || next2 === "	")
+              next2 = source[++i + 1];
+          } else if (next2 === "x" || next2 === "u" || next2 === "U") {
+            const length = next2 === "x" ? 2 : next2 === "u" ? 4 : 8;
             res += parseCharCode(source, i + 1, length, onError);
             i += length;
           } else {
@@ -4769,10 +4769,10 @@ var require_resolve_flow_scalar = __commonJS({
           }
         } else if (ch === " " || ch === "	") {
           const wsStart = i;
-          let next = source[i + 1];
-          while (next === " " || next === "	")
-            next = source[++i + 1];
-          if (next !== "\n" && !(next === "\r" && source[i + 2] === "\n"))
+          let next2 = source[i + 1];
+          while (next2 === " " || next2 === "	")
+            next2 = source[++i + 1];
+          if (next2 !== "\n" && !(next2 === "\r" && source[i + 2] === "\n"))
             res += i > wsStart ? source.slice(wsStart, i + 1) : ch;
         } else {
           res += ch;
@@ -5774,9 +5774,9 @@ var require_lexer = __commonJS({
           this.lineEndPos = null;
         }
         this.atEnd = !incomplete;
-        let next = this.next ?? "stream";
-        while (next && (incomplete || this.hasChars(1)))
-          next = yield* this.parseNext(next);
+        let next2 = this.next ?? "stream";
+        while (next2 && (incomplete || this.hasChars(1)))
+          next2 = yield* this.parseNext(next2);
       }
       atLineEnd() {
         let i = this.pos;
@@ -5799,8 +5799,8 @@ var require_lexer = __commonJS({
           while (ch === " ")
             ch = this.buffer[++indent + offset];
           if (ch === "\r") {
-            const next = this.buffer[indent + offset + 1];
-            if (next === "\n" || !next && !this.atEnd)
+            const next2 = this.buffer[indent + offset + 1];
+            if (next2 === "\n" || !next2 && !this.atEnd)
               return offset + indent + 1;
           }
           return ch === "\n" || indent >= this.indentNext || !ch && !this.atEnd ? offset + indent : -1;
@@ -5837,8 +5837,8 @@ var require_lexer = __commonJS({
       peek(n) {
         return this.buffer.substr(this.pos, n);
       }
-      *parseNext(next) {
-        switch (next) {
+      *parseNext(next2) {
+        switch (next2) {
           case "stream":
             return yield* this.parseStream();
           case "line-start":
@@ -6027,8 +6027,8 @@ var require_lexer = __commonJS({
             this.flowKey = true;
             return yield* this.parseQuotedScalar();
           case ":": {
-            const next = this.charAt(1);
-            if (this.flowKey || isEmpty(next) || next === ",") {
+            const next2 = this.charAt(1);
+            if (this.flowKey || isEmpty(next2) || next2 === ",") {
               this.flowKey = false;
               yield* this.pushCount(1);
               yield* this.pushSpaces(true);
@@ -6107,10 +6107,10 @@ var require_lexer = __commonJS({
               indent = 0;
               break;
             case "\r": {
-              const next = this.buffer[i2 + 1];
-              if (!next && !this.atEnd)
+              const next2 = this.buffer[i2 + 1];
+              if (!next2 && !this.atEnd)
                 return this.setNext("block-scalar");
-              if (next === "\n")
+              if (next2 === "\n")
                 break;
             }
             // fallthrough
@@ -6172,21 +6172,21 @@ var require_lexer = __commonJS({
         let ch;
         while (ch = this.buffer[++i]) {
           if (ch === ":") {
-            const next = this.buffer[i + 1];
-            if (isEmpty(next) || inFlow && flowIndicatorChars.has(next))
+            const next2 = this.buffer[i + 1];
+            if (isEmpty(next2) || inFlow && flowIndicatorChars.has(next2))
               break;
             end = i;
           } else if (isEmpty(ch)) {
-            let next = this.buffer[i + 1];
+            let next2 = this.buffer[i + 1];
             if (ch === "\r") {
-              if (next === "\n") {
+              if (next2 === "\n") {
                 i += 1;
                 ch = "\n";
-                next = this.buffer[i + 1];
+                next2 = this.buffer[i + 1];
               } else
                 end = i;
             }
-            if (next === "#" || inFlow && flowIndicatorChars.has(next))
+            if (next2 === "#" || inFlow && flowIndicatorChars.has(next2))
               break;
             if (ch === "\n") {
               const cs = this.continueScalar(i + 1);
@@ -6351,15 +6351,15 @@ var require_parser = __commonJS({
     var node_process = __require("process");
     var cst = require_cst();
     var lexer = require_lexer();
-    function includesToken(list2, type) {
-      for (let i = 0; i < list2.length; ++i)
-        if (list2[i].type === type)
+    function includesToken(list3, type) {
+      for (let i = 0; i < list3.length; ++i)
+        if (list3[i].type === type)
           return true;
       return false;
     }
-    function findNonEmptyIndex(list2) {
-      for (let i = 0; i < list2.length; ++i) {
-        switch (list2[i].type) {
+    function findNonEmptyIndex(list3) {
+      for (let i = 0; i < list3.length; ++i) {
+        switch (list3[i].type) {
           case "space":
           case "comment":
           case "newline":
@@ -7400,9 +7400,9 @@ var LIMITS = {
   stale_hours: [1, 1e4]
 };
 var STACKS = ["flutter", "web", "backend", "other"];
-function parseConfig(text) {
+function parseConfig(text2) {
   const lines = new import_yaml.LineCounter();
-  const doc = (0, import_yaml.parseDocument)(text, { lineCounter: lines, uniqueKeys: true });
+  const doc = (0, import_yaml.parseDocument)(text2, { lineCounter: lines, uniqueKeys: true });
   const problems = [];
   const lineOf = (node) => node?.range ? lines.linePos(node.range[0]).line : 1;
   const report2 = (code, field, line, params = {}) => {
@@ -7456,12 +7456,12 @@ function parseConfig(text) {
     }
   }
   const projects = [];
-  const list2 = child(root, "projects");
-  if (!list2) report2("missing", "projects", 1);
-  else if (!(0, import_yaml.isSeq)(list2.value)) report2("invalid", "projects", list2.line, { expected: "list" });
+  const list3 = child(root, "projects");
+  if (!list3) report2("missing", "projects", 1);
+  else if (!(0, import_yaml.isSeq)(list3.value)) report2("invalid", "projects", list3.line, { expected: "list" });
   else {
     const seen = { id: /* @__PURE__ */ new Set(), code: /* @__PURE__ */ new Set(), repo: /* @__PURE__ */ new Set() };
-    list2.value.items.forEach((item, i) => {
+    list3.value.items.forEach((item, i) => {
       const path = `projects[${i}]`;
       if (!(0, import_yaml.isMap)(item)) return report2("invalid", path, lineOf(item), { expected: "map" });
       checkKeys(item, path, ["id", "name", "code", "repo", "path", "stack", "priority", "active"]);
@@ -7486,12 +7486,12 @@ function parseConfig(text) {
     });
   }
   let aoEnabled = false;
-  const ao = child(root, "ao");
-  if (ao) {
-    if (!(0, import_yaml.isMap)(ao.value)) report2("invalid", "ao", ao.line, { expected: "map" });
+  const ao2 = child(root, "ao");
+  if (ao2) {
+    if (!(0, import_yaml.isMap)(ao2.value)) report2("invalid", "ao", ao2.line, { expected: "map" });
     else {
-      checkKeys(ao.value, "ao", ["enabled"]);
-      aoEnabled = read(ao.value, "ao", "enabled", "true | false", isBoolean) ?? false;
+      checkKeys(ao2.value, "ao", ["enabled"]);
+      aoEnabled = read(ao2.value, "ao", "enabled", "true | false", isBoolean) ?? false;
     }
   }
   if (problems.length > 0 || !language2) return { ok: false, problems: problems.sort((a, b) => a.line - b.line) };
@@ -7541,9 +7541,9 @@ function readConfigText() {
   }
 }
 function loadConfig() {
-  const text = readConfigText();
-  if (text === null) throw new CourtsideError("error.no_config", { path: configPath() });
-  const result = parseConfig(text);
+  const text2 = readConfigText();
+  if (text2 === null) throw new CourtsideError("error.no_config", { path: configPath() });
+  const result = parseConfig(text2);
   if (!result.ok) {
     throw new CourtsideError("error.bad_config", { path: configPath() }, 1, result.problems.map((p) => ({ code: p.code, params: { ...p.params, line: p.line } })));
   }
@@ -7613,13 +7613,13 @@ function exec(file, args, options = {}) {
 var lastRate = null;
 var rateLimit = () => lastRate;
 function failure(stderr, fallback) {
-  const text = stderr.trim();
-  if (/gh auth login|not logged in|authentication token|HTTP 401|Bad credentials/i.test(text)) return new CourtsideError("error.gh_auth");
-  if (/rate limit/i.test(text)) return new CourtsideError("error.rate_limit");
-  if (/error connecting|dial tcp|no such host|network is unreachable|connection refused|i\/o timeout|TLS handshake|lookup .* on/i.test(text)) return new CourtsideError("error.network");
-  if (/HTTP 404|Could not resolve to a/i.test(text)) return new CourtsideError("error.not_found");
-  if (/HTTP 403|Resource not accessible|must have (?:push|admin)/i.test(text)) return new CourtsideError("error.forbidden");
-  return new CourtsideError("error.github", { detail: text.split("\n")[0] || fallback });
+  const text2 = stderr.trim();
+  if (/gh auth login|not logged in|authentication token|HTTP 401|Bad credentials/i.test(text2)) return new CourtsideError("error.gh_auth");
+  if (/rate limit/i.test(text2)) return new CourtsideError("error.rate_limit");
+  if (/error connecting|dial tcp|no such host|network is unreachable|connection refused|i\/o timeout|TLS handshake|lookup .* on/i.test(text2)) return new CourtsideError("error.network");
+  if (/HTTP 404|Could not resolve to a/i.test(text2)) return new CourtsideError("error.not_found");
+  if (/HTTP 403|Resource not accessible|must have (?:push|admin)/i.test(text2)) return new CourtsideError("error.forbidden");
+  return new CourtsideError("error.github", { detail: text2.split("\n")[0] || fallback });
 }
 async function gh(args, input) {
   const result = await exec("gh", args, { ...input === void 0 ? {} : { input }, env: { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", NO_COLOR: "1" } });
@@ -7754,10 +7754,10 @@ function reviewClock(pr) {
 var refKey = (repo, number) => `${repo.toLowerCase()}#${number}`;
 var REPO_REF = /^([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+)#([1-9]\d*)$/;
 var PROJECT_REF = /^([a-z0-9][a-z0-9-]*)#([1-9]\d*)$/;
-function parseRef(text, config) {
-  const byRepo = REPO_REF.exec(text);
+function parseRef(text2, config) {
+  const byRepo = REPO_REF.exec(text2);
   if (byRepo) return { repo: byRepo[1], number: Number(byRepo[2]) };
-  const byProject = PROJECT_REF.exec(text);
+  const byProject = PROJECT_REF.exec(text2);
   const project = byProject && config.projects.find((p) => p.id === byProject[1]);
   return project ? { repo: project.repo, number: Number(byProject[2]) } : null;
 }
@@ -7998,11 +7998,11 @@ async function createIssue(repo, input) {
   const issue = await rest("POST", `repos/${repo}/issues`, { title: input.title, body: input.body, labels });
   return { number: issue.number, url: issue.html_url };
 }
-async function swapLabel(ref, current, family, next) {
+async function swapLabel(ref, current, family, next2) {
   const path = `repos/${ref.repo}/issues/${ref.number}/labels`;
-  if (!current.includes(label(next))) await rest("POST", path, { labels: [label(next)] });
+  if (!current.includes(label(next2))) await rest("POST", path, { labels: [label(next2)] });
   for (const old of family) {
-    if (old !== next && current.includes(label(old))) await rest("DELETE", `${path}/${encodeURIComponent(label(old))}`);
+    if (old !== next2 && current.includes(label(old))) await rest("DELETE", `${path}/${encodeURIComponent(label(old))}`);
   }
 }
 async function comment(ref, body) {
@@ -8012,6 +8012,10 @@ async function setReviewStatus(repo, sha, result, note) {
   const characters = [...note.replace(/\s+/g, " ").trim()];
   const description = characters.length > 140 ? `${characters.slice(0, 139).join("")}…` : characters.join("");
   await rest("POST", `repos/${repo}/statuses/${sha}`, { state: result === "pass" ? "success" : "failure", context: REVIEW_CONTEXT, description });
+}
+async function hasReviewStatus(repo, sha) {
+  const statuses = await rest("GET", `repos/${repo}/commits/${sha}/status?per_page=100`);
+  return statuses.statuses.some((s) => s.context === REVIEW_CONTEXT);
 }
 var inConfig = (repo, projects) => projects.some((p) => sameRepo(p.repo, repo));
 
@@ -8140,6 +8144,9 @@ var en_default = {
   "error.no_page": "There is no such page.",
   "error.no_ui": "This installation has no user interface. Run setup again.",
   "error.server_gone": "Cannot reach Courtside on this computer.",
+  "error.ao_disabled": "The agent-orchestrator connection is off. Set ao.enabled: true in the config to use it.",
+  "error.ao_missing": "The ao command was not found.",
+  "error.ao_failed": "Could not read agent-orchestrator: {detail}",
   "error.usage": "Wrong usage: {detail}",
   "error.file": "Could not read {path}.",
   "error.port_busy": "Port {port} is in use. Pick another one with --port.",
@@ -8188,6 +8195,14 @@ var en_default = {
   "cli.help.ui": "Open the board in a browser",
   "cli.ui.ready": "Courtside is running at {url}. Press Ctrl-C to stop.",
   "cli.ui.open_failed": "Could not open a browser. Open the address above.",
+  "cli.help.next": "Suggest which tasks to run next",
+  "cli.help.sync": "Copy review results from agent-orchestrator to GitHub (experimental)",
+  "cli.next.first": "Handle first:",
+  "cli.next.run": "Run next:",
+  "cli.next.none": "No task can run right now.",
+  "cli.next.skipped": "Not yet:",
+  "cli.sync.written": "{repo} commit {sha}: {result}",
+  "cli.sync.nothing": "No new review results.",
   "cli.tasks.none": "No tasks yet. Create some with /courtside:plan in Claude Code.",
   "cli.tasks.failed": "Could not read {repo}: {error}",
   "cli.fouls": "{count} fouls",
@@ -8418,6 +8433,9 @@ var vi_default = {
   "error.no_page": "Không có trang này.",
   "error.no_ui": "Bản cài này thiếu phần giao diện. Chạy lại setup.",
   "error.server_gone": "Không kết nối được với Courtside trên máy này.",
+  "error.ao_disabled": "Kết nối agent-orchestrator đang tắt. Đặt ao.enabled: true trong config để dùng.",
+  "error.ao_missing": "Không tìm thấy lệnh ao.",
+  "error.ao_failed": "Không đọc được agent-orchestrator: {detail}",
   "error.usage": "Sai cách dùng: {detail}",
   "error.file": "Không đọc được file {path}.",
   "error.port_busy": "Cổng {port} đang được dùng. Chọn cổng khác bằng --port.",
@@ -8466,6 +8484,14 @@ var vi_default = {
   "cli.help.ui": "Mở giao diện trong trình duyệt",
   "cli.ui.ready": "Courtside đang chạy ở {url}. Nhấn Ctrl-C để dừng.",
   "cli.ui.open_failed": "Không tự mở được trình duyệt. Hãy mở địa chỉ trên.",
+  "cli.help.next": "Đề xuất task nên chạy tiếp",
+  "cli.help.sync": "Chép kết quả review từ agent-orchestrator sang GitHub (thử nghiệm)",
+  "cli.next.first": "Xử lý trước đã:",
+  "cli.next.run": "Nên chạy:",
+  "cli.next.none": "Không có task nào chạy được lúc này.",
+  "cli.next.skipped": "Chưa chạy được:",
+  "cli.sync.written": "{repo} commit {sha}: {result}",
+  "cli.sync.nothing": "Không có kết quả review mới.",
   "cli.tasks.none": "Chưa có task nào. Tạo bằng /courtside:plan trong Claude Code.",
   "cli.tasks.failed": "Không đọc được {repo}: {error}",
   "cli.fouls": "{count} lỗi",
@@ -8609,7 +8635,7 @@ var print = (line = "") => void process.stdout.write(`${line}
 var printError = (line) => void process.stderr.write(`${line}
 `);
 var printJson = (value) => print(JSON.stringify(value, null, 2));
-var plain = (text) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
+var plain = (text2) => text2.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
 
 // src/cli/setup.ts
 var programPath = () => fileURLToPath(import.meta.url);
@@ -8831,8 +8857,8 @@ function parseSections(body) {
   }
   return Object.fromEntries(Object.entries(sections).map(([k, v]) => [k, v.join("\n").trim()]));
 }
-var contentOf = (text) => text.split("\n").map((l) => l.replace(/^\s*(?:[-*+]|\d+\.)(?:\s+|$)/, "").replace(/^\[[ xX]?\]\s*/, "").replace(/[`~]/g, "").trim()).join("").trim();
-var bullets = (text) => (text ?? "").split("\n").map((l) => l.replace(/^\s*[-*+]\s+/, "").trim()).filter((l) => l !== "" && !/^(`{3,}|~{3,})/.test(l));
+var contentOf = (text2) => text2.split("\n").map((l) => l.replace(/^\s*(?:[-*+]|\d+\.)(?:\s+|$)/, "").replace(/^\[[ xX]?\]\s*/, "").replace(/[`~]/g, "").trim()).join("").trim();
+var bullets = (text2) => (text2 ?? "").split("\n").map((l) => l.replace(/^\s*[-*+]\s+/, "").trim()).filter((l) => l !== "" && !/^(`{3,}|~{3,})/.test(l));
 function filesInScope(body) {
   return bullets(parseSections(body)["Files in scope"]).flatMap((line) => {
     const quoted = [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim());
@@ -8846,9 +8872,9 @@ function dependsOn(body, ownRepo) {
 function checkBody(body) {
   const sections = parseSections(body);
   return REQUIRED.flatMap((name) => {
-    const text = sections[name];
-    if (text === void 0) return [{ code: "ready.missing_section", params: { section: name } }];
-    return contentOf(text) === "" ? [{ code: "ready.empty_section", params: { section: name } }] : [];
+    const text2 = sections[name];
+    if (text2 === void 0) return [{ code: "ready.missing_section", params: { section: name } }];
+    return contentOf(text2) === "" ? [{ code: "ready.empty_section", params: { section: name } }] : [];
   });
 }
 function checkSize(size) {
@@ -9164,21 +9190,21 @@ function projectById(config, id) {
   if (!project) throw new CourtsideError("error.unknown_project", { id }, EXIT.usage);
   return project;
 }
-function resolveRef(config, text) {
-  const ref = parseRef(text, config);
-  if (!ref) throw new CourtsideError("error.bad_ref", { ref: text }, EXIT.usage);
+function resolveRef(config, text2) {
+  const ref = parseRef(text2, config);
+  if (!ref) throw new CourtsideError("error.bad_ref", { ref: text2 }, EXIT.usage);
   const project = config.projects.find((p) => sameRepo(p.repo, ref.repo));
   if (!project) throw new CourtsideError("error.repo_not_in_config", { repo: ref.repo }, EXIT.usage);
   return { ref: { repo: project.repo, number: ref.number }, project };
 }
 var readyProblems = (issue) => checkReady({ body: issue.body, size: sizeOf(issue.labels), authorAssociation: issue.authorAssociation });
-async function checkTask(config, text) {
-  const { ref } = resolveRef(config, text);
+async function checkTask(config, text2) {
+  const { ref } = resolveRef(config, text2);
   const issue = await fetchIssue(ref);
   return { ref: `${ref.repo}#${ref.number}`, title: issue.title, problems: readyProblems(issue) };
 }
-async function moveTask(config, text, to, options = {}) {
-  const { ref, project } = resolveRef(config, text);
+async function moveTask(config, text2, to, options = {}) {
+  const { ref, project } = resolveRef(config, text2);
   const reason = options.reason?.trim();
   if (to === "blocked" && !reason) throw new CourtsideError("error.reason_required", {}, EXIT.usage);
   const move2 = async () => {
@@ -9209,10 +9235,10 @@ async function checkCapacity(config, issue, project) {
   const problems = capacityProblems(task2, tasks2.filter((t) => t.running && !own(t)), config.limits);
   if (problems.length > 0) throw new CourtsideError("error.no_capacity", { ref: task2.ref }, EXIT.notEligible, problems);
 }
-async function setPriority(config, text, priority) {
-  const { ref } = resolveRef(config, text);
+async function setPriority(config, text2, priority) {
+  const { ref } = resolveRef(config, text2);
   const issue = await fetchIssue(ref);
-  if (statusLabelsOf(issue.labels).length === 0) throw new CourtsideError("error.not_managed", { ref: text }, EXIT.notEligible);
+  if (statusLabelsOf(issue.labels).length === 0) throw new CourtsideError("error.not_managed", { ref: text2 }, EXIT.notEligible);
   await swapLabel(ref, issue.labels, PRIORITIES, priority);
 }
 async function createTask(config, input) {
@@ -9220,8 +9246,8 @@ async function createTask(config, input) {
   const issue = await createIssue(project.repo, input);
   return { ref: `${project.repo}#${issue.number}`, url: issue.url };
 }
-async function reviewTask(config, text, result, note) {
-  const { ref } = resolveRef(config, text);
+async function reviewTask(config, text2, result, note) {
+  const { ref } = resolveRef(config, text2);
   const issue = await fetchIssue(ref);
   const pr = issue.prs.filter((p) => p.state === "OPEN").sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   if (!pr) throw new CourtsideError("error.no_open_pr", { ref: `${ref.repo}#${ref.number}` }, EXIT.notEligible);
@@ -9273,7 +9299,7 @@ async function init(config, projectId, yes) {
   const root = expandHome(project.path);
   if (!isDirectory(root)) throw new CourtsideError("cli.doctor.path_missing", { id: project.id, path: root });
   const labels = await missingLabels(project.repo);
-  const files = FILES.map(([path, text]) => ({ path, text, exists: existsSync2(join4(root, path)) }));
+  const files = FILES.map(([path, text2]) => ({ path, text: text2, exists: existsSync2(join4(root, path)) }));
   const toWrite = files.filter((f) => !f.exists);
   print(say("cli.init.plan", { repo: project.repo }));
   for (const l of labels) print(`  + ${say("cli.init.label", { name: l.name })}`);
@@ -9334,8 +9360,8 @@ async function readMac(minFree, { run: run2 }) {
   };
 }
 async function readLinux(minFree, { readText: readText2 }) {
-  const text = await readText2("/proc/meminfo") ?? "";
-  const field = (name) => Number(new RegExp(`^${name}:\\s*(\\d+)`, "m").exec(text)?.[1] ?? NaN);
+  const text2 = await readText2("/proc/meminfo") ?? "";
+  const field = (name) => Number(new RegExp(`^${name}:\\s*(\\d+)`, "m").exec(text2)?.[1] ?? NaN);
   const freePercent = field("MemAvailable") / field("MemTotal") * 100;
   if (!Number.isFinite(freePercent)) return { level: "unknown", enough: true, freePercent: null, warnings: [unreadable("MemAvailable")] };
   const enough = freePercent >= minFree;
@@ -9629,6 +9655,112 @@ function locks(config, args) {
   return EXIT.ok;
 }
 
+// src/cli/next.ts
+async function next(config, args) {
+  const { values } = parse(args, { json: { type: "boolean" } }, { names: [] });
+  const board = await loadBoard(config);
+  const plan = planNext({ tasks: board.tasks, config, dependencies: await loadDependencies(board.tasks) });
+  if (values.json) {
+    printJson({
+      handleFirst: plan.handleFirst.map((h) => ({ ref: h.ref, reason: withText([h.reason])[0] })),
+      run: plan.run,
+      hold: plan.hold && withText([plan.hold])[0],
+      skipped: plan.skipped.map((s) => ({ ...s, reasons: withText(s.reasons) })),
+      errors: board.errors.map((e) => ({ ...e, error: withText([e.error])[0] }))
+    });
+  } else {
+    if (plan.handleFirst.length > 0) {
+      print(say("cli.next.first"));
+      for (const h of plan.handleFirst) print(`  - ${plain([h.ref, sayMessage(h.reason)].filter(Boolean).join(" · "))}`);
+    }
+    print(say("cli.next.run"));
+    if (plan.run.length === 0) print(`  ${plan.hold ? sayMessage(plan.hold) : say("cli.next.none")}`);
+    plan.run.forEach((r, i) => print(`  ${i + 1}. ${r.ref} · ${plain(r.title)}`));
+    if (plan.skipped.length > 0) {
+      print(say("cli.next.skipped"));
+      for (const s of plan.skipped) print(`  - ${s.ref} · ${plain(s.title)}: ${s.reasons.map(sayMessage).join("; ")}`);
+    }
+    printBoardErrors(board);
+  }
+  return board.errors.length > 0 ? EXIT.error : EXIT.ok;
+}
+
+// src/adapters/ao.ts
+var TIMEOUT_MS = 1e4;
+var isFields = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var text = (value) => typeof value === "string" ? value : "";
+var list2 = (value) => Array.isArray(value) ? value.filter(isFields) : [];
+async function ao(args) {
+  const result = await exec("ao", args, { timeoutMs: TIMEOUT_MS });
+  if (result.missing) throw new CourtsideError("error.ao_missing");
+  if (result.code !== 0) throw new CourtsideError("error.ao_failed", { detail: result.stderr.trim().split("\n")[0] || `ao ${args.join(" ")}` });
+  try {
+    return JSON.parse(result.stdout);
+  } catch {
+    throw new CourtsideError("error.ao_failed", { detail: `ao ${args.join(" ")}` });
+  }
+}
+var listIn = (answer, key) => list2(isFields(answer) ? answer[key] : answer);
+async function aoSessions() {
+  return listIn(await ao(["session", "ls", "--json"]), "sessions").filter((s) => text(s["id"]) !== "" && s["isTerminated"] !== true).map((s) => {
+    const activity = isFields(s["activity"]) ? s["activity"] : {};
+    const last = Date.parse(text(activity["lastActivityAt"]));
+    return {
+      id: text(s["id"]),
+      projectId: text(s["projectId"]),
+      issueId: text(s["issueId"]),
+      harness: text(s["harness"]),
+      status: text(s["status"]) || "unknown",
+      branch: text(s["branch"]),
+      prUrls: list2(s["prs"]).map((p) => text(p["url"])).filter(Boolean),
+      // Go writes a time that was never set as the year 1.
+      lastActivity: last > 0 ? new Date(last).toISOString() : null
+    };
+  });
+}
+async function aoReviews(sessionId) {
+  const states = listIn(await ao(["review", "ls", sessionId, "--json"]), "reviews");
+  return states.flatMap((state) => {
+    const run2 = state["latestRun"];
+    if (!isFields(run2)) return [];
+    const repo = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d+\/?$/.exec(text(run2["prUrl"]) || text(state["prUrl"]))?.[1];
+    const sha = text(run2["targetSha"]);
+    const result = { approved: "pass", changes_requested: "changes" }[text(run2["verdict"])];
+    if (!repo || !/^[0-9a-f]{40}$/.test(sha) || !result || run2["status"] !== "completed") return [];
+    return [{ repo, sha, result, note: text(run2["body"]) }];
+  });
+}
+
+// src/core/agents.ts
+var sameUrl = (a, b) => a.replace(/\/+$/, "").toLowerCase() === b.replace(/\/+$/, "").toLowerCase();
+var only = (tasks2) => tasks2.length === 1 ? tasks2[0] : void 0;
+function byIssue(session, tasks2) {
+  const m = /^(?:https:\/\/github\.com\/)?(?:([\w.-]+\/[\w.-]+?)(?:#|\/issues\/))?#?(\d+)$/.exec(session.issueId.trim());
+  if (!m) return void 0;
+  const repo = m[1];
+  const sameNumber = tasks2.filter((t) => t.number === Number(m[2]) && (repo === void 0 || sameRepo(t.repo, repo)));
+  return only(repo === void 0 ? sameNumber.filter((t) => t.projectId === session.projectId) : sameNumber);
+}
+function taskOf(session, tasks2) {
+  const open = tasks2.filter((t) => t.status !== "done");
+  return only(open.filter((t) => t.pr && session.prUrls.some((url) => sameUrl(url, t.pr?.url ?? "")))) ?? only(open.filter((t) => session.branch !== "" && t.pr?.headRef === session.branch)) ?? byIssue(session, open);
+}
+function agentsOf(sessions, tasks2) {
+  const waits = (s) => s.status === "needs_input";
+  const found = /* @__PURE__ */ new Map();
+  for (const session of sessions) {
+    const task2 = taskOf(session, tasks2);
+    if (!task2) continue;
+    const other = found.get(task2.ref);
+    const wins = !other || (waits(session) === waits(other) ? (session.lastActivity ?? "") > (other.lastActivity ?? "") : waits(session));
+    if (wins) found.set(task2.ref, session);
+  }
+  return {
+    byTask: Object.fromEntries([...found].map(([ref, s]) => [ref, { name: s.harness || s.id, status: s.status, lastActivity: s.lastActivity }])),
+    needInput: [...found].filter(([, s]) => waits(s)).map(([ref]) => ref)
+  };
+}
+
 // src/cli/standup.ts
 var elapsed = (from) => sayDuration(Date.now() - Date.parse(from));
 function section(title, lines) {
@@ -9646,8 +9778,9 @@ async function standup(config, args) {
   const now = /* @__PURE__ */ new Date();
   const from = new Date(now.getTime() - timeSpan(values.since ?? "24h", "--since"));
   const board = await loadBoard(config, config.projects, new Date(Math.min(from.getTime(), closedSince(now).getTime())));
+  const agentInput = config.ao.enabled ? agentsOf(await aoSessions().catch(() => []), board.tasks).needInput : [];
   const memoryWaiting = memoryStarved(heavyStatus(config.limits.heavy_jobs));
-  const needs = needsOf(board.tasks, config.limits, now, { memoryWaiting, agentInput: [] });
+  const needs = needsOf(board.tasks, config.limits, now, { memoryWaiting, agentInput });
   const readable = config.projects.filter((p) => !board.errors.some((e) => e.projectId === p.id));
   const result = standupOf(board.tasks, needs, projectSummaries(board.tasks, readable, now), from);
   if (values.json) {
@@ -9657,6 +9790,43 @@ async function standup(config, args) {
     printBoardErrors(board);
   }
   return board.errors.length > 0 ? EXIT.error : EXIT.ok;
+}
+
+// src/adapters/sync.ts
+async function syncReviews(config, sessions, settled = /* @__PURE__ */ new Set()) {
+  const result = { written: [], problems: [] };
+  const withPr = (sessions ?? await aoSessions()).filter((s) => s.prUrls.length > 0);
+  for (const read of await Promise.allSettled(withPr.map((s) => aoReviews(s.id)))) {
+    try {
+      if (read.status === "rejected") throw read.reason;
+      for (const review2 of read.value) {
+        const key = `${review2.repo.toLowerCase()}@${review2.sha}`;
+        if (settled.has(key) || !inConfig(review2.repo, config.projects)) continue;
+        if (!await hasReviewStatus(review2.repo, review2.sha)) {
+          await setReviewStatus(review2.repo, review2.sha, review2.result, review2.note || "Reviewed in agent-orchestrator");
+          result.written.push({ repo: review2.repo, sha: review2.sha, result: review2.result });
+        }
+        settled.add(key);
+      }
+    } catch (error) {
+      result.problems.push(toMessage(error));
+    }
+  }
+  return result;
+}
+
+// src/cli/sync.ts
+async function sync(config, args) {
+  const { values } = parse(args, { json: { type: "boolean" } }, { names: [] });
+  if (!config.ao.enabled) throw new CourtsideError("error.ao_disabled");
+  const { written, problems } = await syncReviews(config);
+  if (values.json) printJson({ written, problems: withText(problems) });
+  else {
+    for (const w of written) print(say("cli.sync.written", { repo: w.repo, sha: w.sha.slice(0, 7), result: `review.${w.result}` }));
+    if (written.length === 0) print(say("cli.sync.nothing"));
+    for (const p of problems) printError(`! ${sayMessage(p)}`);
+  }
+  return problems.length > 0 ? EXIT.error : EXIT.ok;
 }
 
 // src/cli/ui.ts
@@ -9690,6 +9860,10 @@ var Store = class {
   /** Counts writes per project. A read that began before a write must not bring old data back. */
   writes = /* @__PURE__ */ new Map();
   dependencies = {};
+  sessions = [];
+  agentsProblem = null;
+  /** Commits whose AO review is already on GitHub. */
+  settled = /* @__PURE__ */ new Set();
   refreshing = null;
   lastRefresh = 0;
   lastViewer = 0;
@@ -9740,9 +9914,9 @@ var Store = class {
   // ---- Config ----
   /** Read on every request, so an edited config takes effect without a restart. */
   readConfig() {
-    const text = readConfigText();
-    if (text === this.configText && (this.config ?? this.configError)) return;
-    this.configText = text;
+    const text2 = readConfigText();
+    if (text2 === this.configText && (this.config ?? this.configError)) return;
+    this.configText = text2;
     try {
       this.config = loadConfig();
       this.configError = null;
@@ -9776,6 +9950,25 @@ var Store = class {
     await Promise.all(config.projects.map((p) => this.loadOne(config, p)));
     const tasks2 = config.projects.flatMap((p) => this.of(p.id).tasks);
     this.dependencies = await loadDependencies(tasks2).catch(() => ({}));
+    await this.loadAgents(config);
+  }
+  /** AO is optional. Whatever goes wrong here costs only the news about agents. */
+  async loadAgents(config) {
+    this.agentsProblem = null;
+    if (!config.ao.enabled) {
+      this.sessions = [];
+      return;
+    }
+    try {
+      this.sessions = await aoSessions();
+      const { written, problems } = await syncReviews(config, this.sessions, this.settled);
+      this.agentsProblem = problems[0] ?? null;
+      const changed = config.projects.filter((p) => written.some((w) => sameRepo(w.repo, p.repo)));
+      await Promise.all(changed.map((p) => this.loadOne(config, p)));
+    } catch (error) {
+      this.sessions = [];
+      this.agentsProblem = toMessage(error);
+    }
   }
   of(projectId) {
     return this.loaded.get(projectId) ?? EMPTY;
@@ -9802,6 +9995,7 @@ var Store = class {
     const failed = results.flatMap((r) => r.error ? [{ projectId: r.project.id, repo: r.project.repo, error: r.error, dataFrom: r.updatedAt }] : []);
     const first = failed[0]?.error;
     const shared = first && failed.length === results.length && SHARED_PROBLEMS.has(first.code) && failed.every((f) => f.error.code === first.code);
+    const agents = agentsOf(this.sessions, tasks2);
     const heavy = heavyStatus(config.limits.heavy_jobs);
     const memory = await this.readMemory(config.limits.min_free_memory_percent);
     return {
@@ -9817,12 +10011,13 @@ var Store = class {
       counts: countsOf(tasks2, now),
       projects: projectSummaries(tasks2, config.projects, now),
       tasks: tasks2,
-      needs: needsOf(tasks2, config.limits, now, { memoryWaiting: memoryStarved(heavy), agentInput: [] }),
+      needs: needsOf(tasks2, config.limits, now, { memoryWaiting: memoryStarved(heavy), agentInput: agents.needInput }),
       bench: benchOf(tasks2, config),
       next: planNext({ tasks: tasks2, config, dependencies: this.dependencies }),
       memory: { level: memory.level, warnings: memory.warnings },
       heavy: { capacity: heavy.capacity, running: heavy.running.map((t) => describeJob(t, "running", config)), waiting: heavy.waiting.map((t) => describeJob(t, t.reason, config)) },
-      agents: {}
+      agents: agents.byTask,
+      agentsProblem: this.agentsProblem
     };
   }
 };
@@ -10004,6 +10199,8 @@ var COMMANDS = [
   ["run", "run [--wait <s>] [--ignore-memory] -- <command>"],
   ["locks", "locks [--json]"],
   ["standup", "standup [--since 24h] [--json]"],
+  ["next", "next [--json]"],
+  ["sync", "sync [--json]"],
   ["ui", "ui [--port 4455] [--no-open]"]
 ];
 function help() {
@@ -10012,8 +10209,8 @@ function help() {
       ${say(`cli.help.${key}`)}`);
 }
 function chooseLanguage() {
-  const text = readConfigText();
-  const configured = text === null ? void 0 : /^\s*"?language"?:\s*["']?(vi|en)\b/m.exec(text)?.[1];
+  const text2 = readConfigText();
+  const configured = text2 === null ? void 0 : /^\s*"?language"?:\s*["']?(vi|en)\b/m.exec(text2)?.[1];
   const system = process.env["LC_ALL"] || process.env["LC_MESSAGES"] || process.env["LANG"] || "";
   setLanguage(configured ?? (system.startsWith("vi") ? "vi" : "en"));
 }
@@ -10049,6 +10246,10 @@ async function dispatch(args) {
       return locks(loadConfig(), rest2);
     case "standup":
       return standup(loadConfig(), rest2);
+    case "next":
+      return next(loadConfig(), rest2);
+    case "sync":
+      return sync(loadConfig(), rest2);
     case "ui":
       return ui(rest2);
     default:

@@ -5,7 +5,7 @@ import type { ApiFailure, BoardState, SetupState } from "../../src/core/api.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { start, until, wait } from "../cli/program.ts";
-import { createWorld, type World, type WorldOptions } from "../fixtures/world.ts";
+import { ago, createWorld, sha, type World, type WorldOptions } from "../fixtures/world.ts";
 
 /** The real program with the fake `gh`. The token comes from the page, as in a browser. */
 interface Answer {
@@ -212,4 +212,37 @@ it("says so when the port is taken", async () => {
   const second = await start(server.world, ["ui", "--no-open", "--port", String(server.port)]).done;
   expect(second.code).toBe(1);
   expect(second.err).toContain(String(server.port));
+});
+
+describe("with agent-orchestrator", () => {
+  const PR = "https://github.com/acme/shop-app/pull/131";
+  const agents = {
+    sessions: [
+      { id: "s1", harness: "claude-code", status: "review_pending", prs: [{ url: PR }], activity: { state: "idle", lastActivityAt: ago(3) } },
+      { id: "s2", harness: "codex", status: "needs_input", issueId: "acme/shop-app#42", activity: { state: "waiting_input", lastActivityAt: "0001-01-01T00:00:00Z" } },
+    ],
+    reviews: { s1: [{ prUrl: PR, latestRun: { prUrl: PR, targetSha: sha("31a"), status: "completed", verdict: "approved", body: "" } }] },
+  };
+  it("copies the review after a refresh and shows the agents", async () => {
+    const server = await open({ ao: true, agents });
+    await loaded(server);
+    const state = await server.state();
+    expect(state.tasks.find((t) => t.number === 31)?.zone).toBe("rim");
+    expect(state.agents["acme/shop-app#31"]).toMatchObject({ name: "claude-code", status: "review_pending" });
+    expect(state.agents["acme/shop-app#42"]).toEqual({ name: "codex", status: "needs_input", lastActivity: null });
+    expect(state.needs.map((n) => n.kind).slice(0, 2)).toEqual(["blocked", "agent_input"]);
+    expect(state.agentsProblem).toBeNull();
+  });
+  it("only loses the agents when AO stops", async () => {
+    const server = await open({ ao: true });
+    await loaded(server);
+    const state = await server.state();
+    expect(state).toMatchObject({ agents: {}, agentsProblem: { code: "error.ao_failed" }, repoProblems: [] });
+    expect(state.tasks.length).toBeGreaterThan(5);
+  });
+  it("does not call AO at all while it is off", async () => {
+    const server = await open({ agents });
+    await loaded(server);
+    expect(await server.state()).toMatchObject({ agents: {}, agentsProblem: null });
+  });
 });

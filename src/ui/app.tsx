@@ -102,7 +102,7 @@ function Main({ store, state }: { store: Store; state: BoardState }) {
 }
 
 function Sync({ store, state }: { store: Store; state: BoardState }) {
-  const { t, sinceExact } = useWords();
+  const { t, message, sinceExact } = useWords();
   return (
     <div className="sync">
       {state.updatedAt && (
@@ -111,6 +111,7 @@ function Sync({ store, state }: { store: Store; state: BoardState }) {
           {state.refreshSeconds > 60 && ` · ${t("ui.slow", { minutes: state.refreshSeconds / 60 })}`}
         </span>
       )}
+      {state.agentsProblem && <span>{message(state.agentsProblem)}</span>}
       <button type="button" className="act" disabled={state.refreshing || store.gone} onClick={() => void store.refresh()}>
         {t(state.refreshing ? "ui.refreshing" : "ui.refresh")}
       </button>

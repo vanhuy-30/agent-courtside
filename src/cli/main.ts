@@ -5,9 +5,11 @@ import { parse, usage } from "./args.ts";
 import { doctor } from "./doctor.ts";
 import { init } from "./init.ts";
 import { run } from "./run.ts";
+import { next } from "./next.ts";
 import { print, printError, printJson, say, sayMessage, setLanguage } from "./say.ts";
 import { setup } from "./setup.ts";
 import { standup } from "./standup.ts";
+import { sync } from "./sync.ts";
 import { locks, task, tasks } from "./tasks.ts";
 import { ui } from "./ui.ts";
 
@@ -25,6 +27,8 @@ const COMMANDS: readonly (readonly [string, string])[] = [
   ["run", "run [--wait <s>] [--ignore-memory] -- <command>"],
   ["locks", "locks [--json]"],
   ["standup", "standup [--since 24h] [--json]"],
+  ["next", "next [--json]"],
+  ["sync", "sync [--json]"],
   ["ui", "ui [--port 4455] [--no-open]"],
 ];
 
@@ -73,6 +77,10 @@ async function dispatch(args: string[]): Promise<number> {
       return locks(loadConfig(), rest);
     case "standup":
       return standup(loadConfig(), rest);
+    case "next":
+      return next(loadConfig(), rest);
+    case "sync":
+      return sync(loadConfig(), rest);
     case "ui":
       return ui(rest);
     default:

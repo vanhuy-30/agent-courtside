@@ -2,9 +2,12 @@
 import { realpathSync } from "node:fs";
 import { basename, sep } from "node:path";
 import type { BoardState, HeavyJob, ServerState } from "../core/api.ts";
+import { agentsOf, type AgentSession } from "../core/agents.ts";
 import { planNext, type DependencyState } from "../core/next.ts";
+import { sameRepo } from "../core/refs.ts";
 import { benchOf, closedSince, countsOf, needsOf, projectSummaries } from "../core/summary.ts";
 import type { Config, Language, Message, Task } from "../core/types.ts";
+import { aoSessions } from "../adapters/ao.ts";
 import { CourtsideError, toMessage } from "../adapters/errors.ts";
 import { rateLimit } from "../adapters/gh.ts";
 import { heavyStatus, memoryStarved } from "../adapters/heavy.ts";
@@ -12,6 +15,7 @@ import { configPath, expandHome, loadConfig, readConfigText } from "../adapters/
 import type { Ticket } from "../adapters/locks.ts";
 import { readMemory, type MemoryReading } from "../adapters/memory.ts";
 import { loadDependencies, loadProject } from "../adapters/service.ts";
+import { syncReviews } from "../adapters/sync.ts";
 
 const NORMAL_SECONDS = 60;
 const SLOW_SECONDS = 300;
@@ -38,6 +42,10 @@ export class Store {
   /** Counts writes per project. A read that began before a write must not bring old data back. */
   private readonly writes = new Map<string, number>();
   private dependencies: Record<string, DependencyState> = {};
+  private sessions: AgentSession[] = [];
+  private agentsProblem: Message | null = null;
+  /** Commits whose AO review is already on GitHub. */
+  private readonly settled = new Set<string>();
   private refreshing: Promise<void> | null = null;
   private lastRefresh = 0;
   private lastViewer = 0;
@@ -138,6 +146,26 @@ export class Store {
     const tasks = config.projects.flatMap((p) => this.of(p.id).tasks);
     // Unknown dependencies only hold a suggestion back, so a failure here is not an error.
     this.dependencies = await loadDependencies(tasks).catch(() => ({}));
+    await this.loadAgents(config);
+  }
+
+  /** AO is optional. Whatever goes wrong here costs only the news about agents. */
+  private async loadAgents(config: Config): Promise<void> {
+    this.agentsProblem = null;
+    if (!config.ao.enabled) {
+      this.sessions = [];
+      return;
+    }
+    try {
+      this.sessions = await aoSessions();
+      const { written, problems } = await syncReviews(config, this.sessions, this.settled);
+      this.agentsProblem = problems[0] ?? null;
+      const changed = config.projects.filter((p) => written.some((w) => sameRepo(w.repo, p.repo)));
+      await Promise.all(changed.map((p) => this.loadOne(config, p)));
+    } catch (error) {
+      this.sessions = [];
+      this.agentsProblem = toMessage(error);
+    }
   }
 
   private of(projectId: string): Loaded {
@@ -170,6 +198,7 @@ export class Store {
     const first = failed[0]?.error;
     const shared = first && failed.length === results.length && SHARED_PROBLEMS.has(first.code) && failed.every((f) => f.error.code === first.code);
 
+    const agents = agentsOf(this.sessions, tasks);
     const heavy = heavyStatus(config.limits.heavy_jobs);
     const memory = await this.readMemory(config.limits.min_free_memory_percent);
     return {
@@ -185,12 +214,13 @@ export class Store {
       counts: countsOf(tasks, now),
       projects: projectSummaries(tasks, config.projects, now),
       tasks,
-      needs: needsOf(tasks, config.limits, now, { memoryWaiting: memoryStarved(heavy), agentInput: [] }),
+      needs: needsOf(tasks, config.limits, now, { memoryWaiting: memoryStarved(heavy), agentInput: agents.needInput }),
       bench: benchOf(tasks, config),
       next: planNext({ tasks, config, dependencies: this.dependencies }),
       memory: { level: memory.level, warnings: memory.warnings },
       heavy: { capacity: heavy.capacity, running: heavy.running.map((t) => describeJob(t, "running", config)), waiting: heavy.waiting.map((t) => describeJob(t, t.reason, config)) },
-      agents: {},
+      agents: agents.byTask,
+      agentsProblem: this.agentsProblem,
     };
   }
 }

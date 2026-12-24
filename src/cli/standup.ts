@@ -1,6 +1,8 @@
+import { aoSessions } from "../adapters/ao.ts";
 import { EXIT } from "../adapters/errors.ts";
 import { heavyStatus, memoryStarved } from "../adapters/heavy.ts";
 import { loadBoard } from "../adapters/service.ts";
+import { agentsOf } from "../core/agents.ts";
 import { closedSince, needsOf, projectSummaries, standupOf, type Standup } from "../core/summary.ts";
 import type { Config } from "../core/types.ts";
 import { parse, timeSpan } from "./args.ts";
@@ -26,8 +28,10 @@ export async function standup(config: Config, args: string[]): Promise<number> {
   const now = new Date();
   const from = new Date(now.getTime() - timeSpan(values.since ?? "24h", "--since"));
   const board = await loadBoard(config, config.projects, new Date(Math.min(from.getTime(), closedSince(now).getTime())));
+  // Without AO the standup is complete except for agents that wait for an answer.
+  const agentInput = config.ao.enabled ? agentsOf(await aoSessions().catch(() => []), board.tasks).needInput : [];
   const memoryWaiting = memoryStarved(heavyStatus(config.limits.heavy_jobs));
-  const needs = needsOf(board.tasks, config.limits, now, { memoryWaiting, agentInput: [] });
+  const needs = needsOf(board.tasks, config.limits, now, { memoryWaiting, agentInput });
   // A project that could not be read is unknown, not idle.
   const readable = config.projects.filter((p) => !board.errors.some((e) => e.projectId === p.id));
   const result = standupOf(board.tasks, needs, projectSummaries(board.tasks, readable, now), from);

@@ -47,6 +47,8 @@ export interface BoardState {
   memory: { level: string; warnings: Message[] };
   heavy: { capacity: number; running: HeavyJob[]; waiting: HeavyJob[] };
   agents: Record<string, AgentInfo>;
+  /** Why there is no news from agent-orchestrator. Everything else still works. */
+  agentsProblem: Message | null;
 }
 
 export interface SetupState {

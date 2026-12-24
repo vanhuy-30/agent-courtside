@@ -1,0 +1,25 @@
+#!/usr/bin/env node
+// A stand-in for agent-orchestrator. The shapes follow the source of v0.16.2
+// (backend/internal/cli/session.go and review.go); the real program was never run.
+import { existsSync, readFileSync } from "node:fs";
+
+const [group, action, ...rest] = process.argv.slice(2);
+const path = process.env.FAKE_AO_STATE;
+if (!path || !existsSync(path)) {
+  process.stderr.write("Error: AO daemon is not running\n");
+  process.exit(1);
+}
+const state = JSON.parse(readFileSync(path, "utf8"));
+const print = (value) => process.stdout.write(state.raw ?? JSON.stringify(value));
+if (group === "session" && action === "ls" && rest.join() === "--json") print({ sessions: state.sessions ?? [] });
+else if (group === "review" && action === "ls" && rest[1] === "--json") {
+  const reviews = state.reviews?.[rest[0]];
+  if (reviews === "fail") {
+    process.stderr.write(`Error: session ${rest[0]} not found\n`);
+    process.exit(1);
+  }
+  print({ reviewerHandleId: "r1", reviews: reviews ?? [] });
+} else {
+  process.stderr.write(`fake ao: unsupported ${process.argv.slice(2).join(" ")}\n`);
+  process.exit(2);
+}
