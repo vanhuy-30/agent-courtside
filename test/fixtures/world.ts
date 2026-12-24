@@ -159,7 +159,8 @@ export interface World {
 export interface WorldOptions {
   state?: FakeState;
   language?: "vi" | "en";
-  limits?: Record<string, number>;
+  limits?: Record<string, number | "auto">;
+  aiPlan?: "small" | "medium" | "large";
   ao?: boolean;
   /** What the fake `ao` answers. Without it, the fake says that AO is not running. */
   agents?: FakeAgents;
@@ -180,7 +181,7 @@ export function createWorld(options: WorldOptions = {}): World {
   const projects = PROJECTS.filter((p) => state.repos[p.repo]);
   for (const p of projects) mkdirSync(join(root, "code", p.id), { recursive: true });
   const limits = { active_projects: 2, running_tasks: 3, review_queue: 3, heavy_jobs: 1, min_free_memory_percent: 0, fouls_before_stop: 2, stale_hours: 24, ...options.limits };
-  const config = options.config === undefined ? JSON.stringify({ language: options.language ?? "vi", limits, projects: projects.map((p) => ({ ...p, path: join(root, "code", p.id), active: true })), ao: { enabled: options.ao ?? false } }, null, 2) : options.config;
+  const config = options.config === undefined ? JSON.stringify({ language: options.language ?? "vi", ...(options.aiPlan ? { ai_plan: options.aiPlan } : {}), limits, projects: projects.map((p) => ({ ...p, path: join(root, "code", p.id), active: true })), ao: { enabled: options.ao ?? false } }, null, 2) : options.config;
   if (config !== null) writeFileSync(join(home, "config.yaml"), config);
 
   return {

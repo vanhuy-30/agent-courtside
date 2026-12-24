@@ -7385,11 +7385,28 @@ var toMessage = (error) => error instanceof CourtsideError ? error.detail : { co
 
 // src/adapters/home.ts
 import { mkdirSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { availableParallelism, homedir, totalmem } from "node:os";
 import { join } from "node:path";
 
 // src/core/config.ts
 var import_yaml = __toESM(require_dist(), 1);
+
+// src/core/limits.ts
+var AGENTS = { small: 1, medium: 3, large: 5 };
+var AI_PLANS = Object.keys(AGENTS);
+var between = (min, value, max) => Math.min(max, Math.max(min, value));
+function autoLimits({ memoryGb, cores }, plan) {
+  return {
+    // About 4 GB for each agent with its tools, and 4 GB for everything else.
+    running_tasks: between(1, Math.round(memoryGb / 4) - 1, AGENTS[plan]),
+    // About 16 GB and 4 cores for each build. Systems report slightly less memory than installed.
+    heavy_jobs: between(1, Math.min(Math.floor((memoryGb + 2) / 16), Math.floor(cores / 4)), 16),
+    // About 3 GB must be free before a build starts.
+    min_free_memory_percent: between(5, Math.round(3 / memoryGb * 100), 40)
+  };
+}
+
+// src/core/config.ts
 var LIMITS = {
   active_projects: [1, 100],
   running_tasks: [1, 5],
@@ -7399,8 +7416,9 @@ var LIMITS = {
   fouls_before_stop: [1, 20],
   stale_hours: [1, 1e4]
 };
+var AUTO = /* @__PURE__ */ new Set(["running_tasks", "heavy_jobs", "min_free_memory_percent"]);
 var STACKS = ["flutter", "web", "backend", "other"];
-function parseConfig(text2) {
+function parseConfig(text2, machine) {
   const lines = new import_yaml.LineCounter();
   const doc = (0, import_yaml.parseDocument)(text2, { lineCounter: lines, uniqueKeys: true });
   const problems = [];
@@ -7442,8 +7460,10 @@ function parseConfig(text2) {
   const integer = (min, max) => (v) => Number.isInteger(v) && v >= min && v <= max;
   const matching = (re) => (v) => typeof v === "string" && re.test(v);
   const isBoolean = (v) => typeof v === "boolean";
-  checkKeys(root, "", ["language", "limits", "projects", "ao"]);
+  checkKeys(root, "", ["language", "ai_plan", "limits", "projects", "ao"]);
   const language2 = read(root, "", "language", "vi | en", oneOf(["vi", "en"]));
+  const readPlan = () => read(root, "", "ai_plan", AI_PLANS.join(" | "), oneOf(AI_PLANS));
+  const plan = child(root, "ai_plan") ? readPlan() : void 0;
   const limits = {};
   const limitsNode = child(root, "limits");
   if (!limitsNode) report2("missing", "limits", 1);
@@ -7451,8 +7471,13 @@ function parseConfig(text2) {
   else {
     checkKeys(limitsNode.value, "limits", Object.keys(LIMITS));
     for (const [key, [min, max]] of Object.entries(LIMITS)) {
-      const value = read(limitsNode.value, "limits", key, `${min}–${max}`, integer(min, max));
-      if (value !== void 0) limits[key] = value;
+      const isLimit = integer(min, max);
+      const canBeAuto = AUTO.has(key);
+      const value = read(limitsNode.value, "limits", key, `${min}–${max}${canBeAuto ? " | auto" : ""}`, (v) => isLimit(v) || canBeAuto && v === "auto");
+      if (value === "auto") {
+        if (key === "running_tasks" && !child(root, "ai_plan")) readPlan();
+        limits[key] = autoLimits(machine, plan ?? "small")[key];
+      } else if (value !== void 0) limits[key] = value;
     }
   }
   const projects = [];
@@ -7499,12 +7524,13 @@ function parseConfig(text2) {
 }
 var SAMPLE_CONFIG = `# Courtside config. Docs: https://github.com/vanhuy-30/agent-courtside
 language: vi            # vi | en
-limits:
+ai_plan: small          # small | medium | large. What your AI account allows, for example Claude Pro, Max 5x, Max 20x
+limits:                 # auto follows this machine (and ai_plan). A number always wins.
   active_projects: 2
-  running_tasks: 3      # 1-5
+  running_tasks: auto   # 1-5
   review_queue: 3
-  heavy_jobs: 1
-  min_free_memory_percent: 20
+  heavy_jobs: auto
+  min_free_memory_percent: auto
   fouls_before_stop: 2
   stale_hours: 24
 projects: []
@@ -7526,6 +7552,7 @@ var courtsideHome = () => process.env["COURTSIDE_HOME"] || join(homedir(), ".cou
 var configPath = () => join(courtsideHome(), "config.yaml");
 var locksDir = () => join(courtsideHome(), "locks");
 var binDir = () => join(courtsideHome(), "bin");
+var thisMachine = () => ({ memoryGb: totalmem() / 1024 ** 3, cores: availableParallelism() });
 var expandHome = (path) => path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
 function ensureDir(path) {
   mkdirSync(path, { recursive: true });
@@ -7543,7 +7570,7 @@ function readConfigText() {
 function loadConfig() {
   const text2 = readConfigText();
   if (text2 === null) throw new CourtsideError("error.no_config", { path: configPath() });
-  const result = parseConfig(text2);
+  const result = parseConfig(text2, thisMachine());
   if (!result.ok) {
     throw new CourtsideError("error.bad_config", { path: configPath() }, 1, result.problems.map((p) => ({ code: p.code, params: { ...p.params, line: p.line } })));
   }
@@ -8171,7 +8198,7 @@ var en_default = {
   "run.busy_memory_queue": "The machine is busy. Low memory. Jobs ahead: {count}.",
   "run.not_found": "Could not run: {command}",
   "cli.help": "Courtside {version}: manage tasks across projects.\n\nUsage: courtside <command> [options]\n",
-  "cli.setup.created": "Created {path}. Open it to add your projects.",
+  "cli.setup.created": "Created {path}. Open it to add your projects and your AI plan (ai_plan).",
   "cli.setup.kept": "Kept {path}.",
   "cli.setup.installed": "Installed Courtside in {path}.",
   "cli.doctor.node": "Node {version} (22.12 or later needed)",
@@ -8179,6 +8206,7 @@ var en_default = {
   "cli.doctor.gh": "gh is logged in: {login}",
   "cli.doctor.gh_failed": "gh",
   "cli.doctor.config": "Config {path}",
+  "cli.doctor.limits": "Limits in use: {running} running, {heavy} heavy, {free}% memory free (this machine: {memory} GB, {cores} cores)",
   "cli.doctor.repo": "{repo}: can read and write",
   "cli.doctor.repo_readonly": "{repo}: no write access",
   "cli.doctor.repo_no_issues": "{repo}: Issues are turned off",
@@ -8493,7 +8521,7 @@ var vi_default = {
   "run.busy_memory_queue": "Máy bận. Thiếu bộ nhớ, còn {count} việc xếp trước.",
   "run.not_found": "Không chạy được lệnh: {command}",
   "cli.help": "Courtside {version}: quản lý task của nhiều dự án.\n\nCách dùng: courtside <lệnh> [tùy chọn]\n",
-  "cli.setup.created": "Đã tạo {path}. Mở file này để khai báo dự án.",
+  "cli.setup.created": "Đã tạo {path}. Mở file này để khai báo dự án và gói AI của bạn (ai_plan).",
   "cli.setup.kept": "Giữ nguyên {path}.",
   "cli.setup.installed": "Đã chép bản chạy vào {path}.",
   "cli.doctor.node": "Node {version} (cần từ 22.12)",
@@ -8501,6 +8529,7 @@ var vi_default = {
   "cli.doctor.gh": "gh đã đăng nhập: {login}",
   "cli.doctor.gh_failed": "gh",
   "cli.doctor.config": "Config {path}",
+  "cli.doctor.limits": "Giới hạn đang dùng: {running} task chạy, {heavy} việc nặng, trống {free}% bộ nhớ (máy {memory} GB, {cores} nhân)",
   "cli.doctor.repo": "{repo}: đọc và ghi được",
   "cli.doctor.repo_readonly": "{repo}: không có quyền ghi",
   "cli.doctor.repo_no_issues": "{repo}: Issues đang tắt",
@@ -8806,6 +8835,9 @@ async function doctor(json) {
   try {
     const config = loadConfig();
     checks.push({ level: "ok", message: { code: "cli.doctor.config", params: { path: configPath() } } });
+    const { running_tasks: running, heavy_jobs: heavy, min_free_memory_percent: free } = config.limits;
+    const { memoryGb, cores } = thisMachine();
+    checks.push({ level: "ok", message: { code: "cli.doctor.limits", params: { running, heavy, free, memory: Math.round(memoryGb), cores } } });
     if (loggedIn) checks.push(...(await Promise.all(config.projects.map(checkRepo))).flat());
   } catch (error) {
     const reasons = error instanceof CourtsideError ? error.reasons : [];
@@ -10110,6 +10142,7 @@ var Store = class {
     return this.memory.reading;
   }
   async boardState(config) {
+    const memory = await this.readMemory(config.limits.min_free_memory_percent);
     const now = /* @__PURE__ */ new Date();
     const results = config.projects.map((project) => ({ project, ...this.of(project.id) }));
     const tasks2 = results.flatMap((r) => r.tasks);
@@ -10118,7 +10151,6 @@ var Store = class {
     const shared = first && failed.length === results.length && SHARED_PROBLEMS.has(first.code) && failed.every((f) => f.error.code === first.code);
     const agents = agentsOf(this.sessions, tasks2);
     const heavy = heavyStatus(config.limits.heavy_jobs);
-    const memory = await this.readMemory(config.limits.min_free_memory_percent);
     return {
       kind: "board",
       language: config.language,

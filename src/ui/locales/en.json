@@ -106,7 +106,7 @@
   "run.not_found": "Could not run: {command}",
 
   "cli.help": "Courtside {version}: manage tasks across projects.\n\nUsage: courtside <command> [options]\n",
-  "cli.setup.created": "Created {path}. Open it to add your projects.",
+  "cli.setup.created": "Created {path}. Open it to add your projects and your AI plan (ai_plan).",
   "cli.setup.kept": "Kept {path}.",
   "cli.setup.installed": "Installed Courtside in {path}.",
   "cli.doctor.node": "Node {version} (22.12 or later needed)",
@@ -114,6 +114,7 @@
   "cli.doctor.gh": "gh is logged in: {login}",
   "cli.doctor.gh_failed": "gh",
   "cli.doctor.config": "Config {path}",
+  "cli.doctor.limits": "Limits in use: {running} running, {heavy} heavy, {free}% memory free (this machine: {memory} GB, {cores} cores)",
   "cli.doctor.repo": "{repo}: can read and write",
   "cli.doctor.repo_readonly": "{repo}: no write access",
   "cli.doctor.repo_no_issues": "{repo}: Issues are turned off",

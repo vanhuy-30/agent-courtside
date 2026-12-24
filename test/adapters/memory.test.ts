@@ -3,7 +3,7 @@ import { readMemory, type MemorySources } from "../../src/adapters/memory.ts";
 
 const mac = (level: string | null, percent: string | null): MemorySources => ({
   platform: "darwin",
-  run: async (file) => (file.endsWith("sysctl") ? level && `${level}\n` : percent && `The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: ${percent}%\n`),
+  run: async (file) => (file.endsWith("sysctl") ? level && `${level}\n` : percent && `The system has 34359738368 (2097152 pages with a page size of 16384).\nSystem-wide memory free percentage: ${percent}%\n`),
   readText: async () => null,
 });
 const linux = (text: string | null): MemorySources => ({ platform: "linux", run: async () => null, readText: async () => text });
