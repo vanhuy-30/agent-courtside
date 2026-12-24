@@ -4000,10 +4000,10 @@ var require_resolve_block_map = __commonJS({
       let offset = bm.offset;
       let commentEnd = null;
       for (const collItem of bm.items) {
-        const { start, key, sep, value } = collItem;
+        const { start, key, sep: sep2, value } = collItem;
         const keyProps = resolveProps.resolveProps(start, {
           indicator: "explicit-key-ind",
-          next: key ?? sep?.[0],
+          next: key ?? sep2?.[0],
           offset,
           onError,
           parentIndent: bm.indent,
@@ -4017,7 +4017,7 @@ var require_resolve_block_map = __commonJS({
             else if ("indent" in key && key.indent !== bm.indent)
               onError(offset, "BAD_INDENT", startColMsg);
           }
-          if (!keyProps.anchor && !keyProps.tag && !sep) {
+          if (!keyProps.anchor && !keyProps.tag && !sep2) {
             commentEnd = keyProps.end;
             if (keyProps.comment) {
               if (map.comment)
@@ -4041,7 +4041,7 @@ var require_resolve_block_map = __commonJS({
         ctx.atKey = false;
         if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
           onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-        const valueProps = resolveProps.resolveProps(sep ?? [], {
+        const valueProps = resolveProps.resolveProps(sep2 ?? [], {
           indicator: "map-value-ind",
           next: value,
           offset: keyNode.range[2],
@@ -4057,7 +4057,7 @@ var require_resolve_block_map = __commonJS({
             if (ctx.options.strict && keyProps.start < valueProps.found.offset - 1024)
               onError(keyNode.range, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit block mapping key");
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep, null, valueProps, onError);
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep2, null, valueProps, onError);
           if (ctx.schema.compat)
             utilFlowIndentCheck.flowIndentCheck(bm.indent, value, onError);
           offset = valueNode.range[2];
@@ -4148,7 +4148,7 @@ var require_resolve_end = __commonJS({
       let comment2 = "";
       if (end) {
         let hasSpace = false;
-        let sep = "";
+        let sep2 = "";
         for (const token of end) {
           const { source, type } = token;
           switch (type) {
@@ -4162,13 +4162,13 @@ var require_resolve_end = __commonJS({
               if (!comment2)
                 comment2 = cb;
               else
-                comment2 += sep + cb;
-              sep = "";
+                comment2 += sep2 + cb;
+              sep2 = "";
               break;
             }
             case "newline":
               if (comment2)
-                sep += source;
+                sep2 += source;
               hasSpace = true;
               break;
             default:
@@ -4211,18 +4211,18 @@ var require_resolve_flow_collection = __commonJS({
       let offset = fc.offset + fc.start.source.length;
       for (let i = 0; i < fc.items.length; ++i) {
         const collItem = fc.items[i];
-        const { start, key, sep, value } = collItem;
+        const { start, key, sep: sep2, value } = collItem;
         const props = resolveProps.resolveProps(start, {
           flow: fcName,
           indicator: "explicit-key-ind",
-          next: key ?? sep?.[0],
+          next: key ?? sep2?.[0],
           offset,
           onError,
           parentIndent: fc.indent,
           startOnNewline: false
         });
         if (!props.found) {
-          if (!props.anchor && !props.tag && !sep && !value) {
+          if (!props.anchor && !props.tag && !sep2 && !value) {
             if (i === 0 && props.comma)
               onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
             else if (i < fc.items.length - 1)
@@ -4276,8 +4276,8 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap2 && !sep && !props.found) {
-          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep, null, props, onError);
+        if (!isMap2 && !sep2 && !props.found) {
+          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep2, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
           if (isBlock(value))
@@ -4289,7 +4289,7 @@ var require_resolve_flow_collection = __commonJS({
           if (isBlock(key))
             onError(keyNode.range, "BLOCK_IN_FLOW", blockMsg);
           ctx.atKey = false;
-          const valueProps = resolveProps.resolveProps(sep ?? [], {
+          const valueProps = resolveProps.resolveProps(sep2 ?? [], {
             flow: fcName,
             indicator: "map-value-ind",
             next: value,
@@ -4300,8 +4300,8 @@ var require_resolve_flow_collection = __commonJS({
           });
           if (valueProps.found) {
             if (!isMap2 && !props.found && ctx.options.strict) {
-              if (sep)
-                for (const st of sep) {
+              if (sep2)
+                for (const st of sep2) {
                   if (st === valueProps.found)
                     break;
                   if (st.type === "newline") {
@@ -4318,7 +4318,7 @@ var require_resolve_flow_collection = __commonJS({
             else
               onError(valueProps.start, "MISSING_CHAR", `Missing , or : between ${fcName} items`);
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep, null, valueProps, onError) : null;
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep2, null, valueProps, onError) : null;
           if (valueNode) {
             if (isBlock(value))
               onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
@@ -4498,7 +4498,7 @@ var require_resolve_block_scalar = __commonJS({
           chompStart = i + 1;
       }
       let value = "";
-      let sep = "";
+      let sep2 = "";
       let prevMoreIndented = false;
       for (let i = 0; i < contentStart; ++i)
         value += lines[i][0].slice(trimIndent) + "\n";
@@ -4515,24 +4515,24 @@ var require_resolve_block_scalar = __commonJS({
           indent = "";
         }
         if (type === Scalar.Scalar.BLOCK_LITERAL) {
-          value += sep + indent.slice(trimIndent) + content;
-          sep = "\n";
+          value += sep2 + indent.slice(trimIndent) + content;
+          sep2 = "\n";
         } else if (indent.length > trimIndent || content[0] === "	") {
-          if (sep === " ")
-            sep = "\n";
-          else if (!prevMoreIndented && sep === "\n")
-            sep = "\n\n";
-          value += sep + indent.slice(trimIndent) + content;
-          sep = "\n";
+          if (sep2 === " ")
+            sep2 = "\n";
+          else if (!prevMoreIndented && sep2 === "\n")
+            sep2 = "\n\n";
+          value += sep2 + indent.slice(trimIndent) + content;
+          sep2 = "\n";
           prevMoreIndented = true;
         } else if (content === "") {
-          if (sep === "\n")
+          if (sep2 === "\n")
             value += "\n";
           else
-            sep = "\n";
+            sep2 = "\n";
         } else {
-          value += sep + content;
-          sep = " ";
+          value += sep2 + content;
+          sep2 = " ";
           prevMoreIndented = false;
         }
       }
@@ -4715,25 +4715,25 @@ var require_resolve_flow_scalar = __commonJS({
         trimBoth = /^[ \t]+|[ \t]+$/g;
       }
       let res = match[1].replace(trimEnd, "");
-      let sep = " ";
+      let sep2 = " ";
       let pos = line.lastIndex;
       while (match = line.exec(source)) {
         const lm = match[1].replace(trimBoth, "");
         if (lm === "") {
-          if (sep === "\n")
-            res += sep;
+          if (sep2 === "\n")
+            res += sep2;
           else
-            sep = "\n";
+            sep2 = "\n";
         } else {
-          res += sep + lm;
-          sep = " ";
+          res += sep2 + lm;
+          sep2 = " ";
         }
         pos = line.lastIndex;
       }
       const last = /[ \t]*(.*)/sy;
       last.lastIndex = pos;
       match = last.exec(source);
-      return res + sep + (match?.[1] ?? "");
+      return res + sep2 + (match?.[1] ?? "");
     }
     function doubleQuotedValue(source, onError) {
       let res = "";
@@ -5543,14 +5543,14 @@ var require_cst_stringify = __commonJS({
         }
       }
     }
-    function stringifyItem({ start, key, sep, value }) {
+    function stringifyItem({ start, key, sep: sep2, value }) {
       let res = "";
       for (const st of start)
         res += st.source;
       if (key)
         res += stringifyToken(key);
-      if (sep)
-        for (const st of sep)
+      if (sep2)
+        for (const st of sep2)
           res += st.source;
       if (value)
         res += stringifyToken(value);
@@ -6717,18 +6717,18 @@ var require_parser = __commonJS({
         if (this.type === "map-value-ind") {
           const prev = getPrevProps(this.peek(2));
           const start = getFirstKeyStartProps(prev);
-          let sep;
+          let sep2;
           if (scalar.end) {
-            sep = scalar.end;
-            sep.push(this.sourceToken);
+            sep2 = scalar.end;
+            sep2.push(this.sourceToken);
             delete scalar.end;
           } else
-            sep = [this.sourceToken];
+            sep2 = [this.sourceToken];
           const map = {
             type: "block-map",
             offset: scalar.offset,
             indent: scalar.indent,
-            items: [{ start, key: scalar, sep }]
+            items: [{ start, key: scalar, sep: sep2 }]
           };
           this.onKeyLine = true;
           this.stack[this.stack.length - 1] = map;
@@ -6881,15 +6881,15 @@ var require_parser = __commonJS({
                 } else if (isFlowToken(it.key) && !includesToken(it.sep, "newline")) {
                   const start2 = getFirstKeyStartProps(it.start);
                   const key = it.key;
-                  const sep = it.sep;
-                  sep.push(this.sourceToken);
+                  const sep2 = it.sep;
+                  sep2.push(this.sourceToken);
                   delete it.key;
                   delete it.sep;
                   this.stack.push({
                     type: "block-map",
                     offset: this.offset,
                     indent: this.indent,
-                    items: [{ start: start2, key, sep }]
+                    items: [{ start: start2, key, sep: sep2 }]
                   });
                 } else if (start.length > 0) {
                   it.sep = it.sep.concat(start, this.sourceToken);
@@ -7083,13 +7083,13 @@ var require_parser = __commonJS({
             const prev = getPrevProps(parent);
             const start = getFirstKeyStartProps(prev);
             fixFlowSeqItems(fc);
-            const sep = fc.end.splice(1, fc.end.length);
-            sep.push(this.sourceToken);
+            const sep2 = fc.end.splice(1, fc.end.length);
+            sep2.push(this.sourceToken);
             const map = {
               type: "block-map",
               offset: fc.offset,
               indent: fc.indent,
-              items: [{ start, key: fc, sep }]
+              items: [{ start, key: fc, sep: sep2 }]
             };
             this.onKeyLine = true;
             this.stack[this.stack.length - 1] = map;
@@ -7594,13 +7594,13 @@ function exec(file, args, options = {}) {
       [...args],
       { timeout: options.timeoutMs ?? 6e4, maxBuffer: 64 * 1024 * 1024, env: options.env ?? process.env, encoding: "utf8" },
       (error, stdout, stderr) => {
-        const failure2 = error;
+        const failure3 = error;
         resolve({
-          code: failure2 === null ? 0 : typeof failure2.code === "number" ? failure2.code : null,
+          code: failure3 === null ? 0 : typeof failure3.code === "number" ? failure3.code : null,
           stdout,
           stderr,
-          missing: failure2?.code === "ENOENT",
-          timedOut: failure2?.killed === true
+          missing: failure3?.code === "ENOENT",
+          timedOut: failure3?.killed === true
         });
       }
     );
@@ -7611,6 +7611,7 @@ function exec(file, args, options = {}) {
 
 // src/adapters/gh.ts
 var lastRate = null;
+var rateLimit = () => lastRate;
 function failure(stderr, fallback) {
   const text = stderr.trim();
   if (/gh auth login|not logged in|authentication token|HTTP 401|Bad credentials/i.test(text)) return new CourtsideError("error.gh_auth");
@@ -7750,6 +7751,7 @@ function reviewClock(pr) {
 }
 
 // src/core/refs.ts
+var refKey = (repo, number) => `${repo.toLowerCase()}#${number}`;
 var REPO_REF = /^([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+)#([1-9]\d*)$/;
 var PROJECT_REF = /^([a-z0-9][a-z0-9-]*)#([1-9]\d*)$/;
 function parseRef(text, config) {
@@ -7963,6 +7965,17 @@ async function fetchIssue(ref) {
   await addDetails([issue]);
   return issue;
 }
+async function fetchDependency(ref) {
+  try {
+    const data = await graphql(ONE_ISSUE, { ...split(ref.repo), number: ref.number });
+    if (!data.repository?.issue) return "unknown";
+    const issue = toIssue(data.repository.issue);
+    if (issue.state !== "CLOSED" || issue.stateReason !== "COMPLETED") return "open";
+    return issue.closedBy && issue.closedBy.baseRef !== issue.closedBy.defaultBranch ? "not_on_default_branch" : "done";
+  } catch {
+    return "unknown";
+  }
+}
 async function repoAccess(repo) {
   const data = await rest("GET", `repos/${repo}`);
   return { canWrite: data.permissions?.push === true, hasIssues: data.has_issues };
@@ -8011,6 +8024,10 @@ import { fileURLToPath } from "node:url";
 // src/core/i18n.ts
 function translate(dictionary2, key, params = {}) {
   return (dictionary2[key] ?? key).replace(/\{(\w+)\}/g, (whole, name) => String(params[name] ?? whole));
+}
+function phrase(dictionary2, { code, params = {} }) {
+  const resolved = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, typeof v === "string" && /^(memory|status|review)\.\w+$/.test(v) ? translate(dictionary2, v) : v]));
+  return translate(dictionary2, code, resolved);
 }
 var MINUTE = 6e4;
 function duration(dictionary2, ms) {
@@ -8115,6 +8132,14 @@ var en_default = {
   "error.not_managed": "{ref} has no cs: label, so Courtside does not manage it.",
   "error.no_open_pr": "{ref} has no open pull request.",
   "error.windows": "Courtside does not support Windows yet. Use macOS or Linux.",
+  "error.port_used": "Port {port} is in use. Courtside may already be open at http://127.0.0.1:{port}. To open another, use --port.",
+  "error.host": "This address is not allowed.",
+  "error.origin": "The request did not come from the Courtside page, so it was refused.",
+  "error.token": "Courtside has restarted. Reload the page and try again.",
+  "error.bad_request": "The request is not valid.",
+  "error.no_page": "There is no such page.",
+  "error.no_ui": "This installation has no user interface. Run setup again.",
+  "error.server_gone": "Cannot reach Courtside on this computer.",
   "error.usage": "Wrong usage: {detail}",
   "error.file": "Could not read {path}.",
   "error.port_busy": "Port {port} is in use. Pick another one with --port.",
@@ -8160,6 +8185,9 @@ var en_default = {
   "cli.standup.none": "none",
   "cli.standup.no_activity": "no activity yet",
   "cli.standup.last_activity": "last active {time} ago",
+  "cli.help.ui": "Open the board in a browser",
+  "cli.ui.ready": "Courtside is running at {url}. Press Ctrl-C to stop.",
+  "cli.ui.open_failed": "Could not open a browser. Open the address above.",
   "cli.tasks.none": "No tasks yet. Create some with /courtside:plan in Claude Code.",
   "cli.tasks.failed": "Could not read {repo}: {error}",
   "cli.fouls": "{count} fouls",
@@ -8184,7 +8212,110 @@ var en_default = {
   "cli.help.move": "Change a task's status",
   "cli.help.review": "Record a review result for the task's pull request",
   "cli.help.run": "Run a heavy job in turn, once there is enough memory",
-  "cli.help.locks": "Show who holds the lock and who is waiting"
+  "cli.help.locks": "Show who holds the lock and who is waiting",
+  "ui.nav.label": "Pages",
+  "ui.nav.court": "Court",
+  "ui.nav.board": "Board",
+  "ui.nav.season": "Season · Projects",
+  "ui.seconds": "{count} seconds",
+  "ui.updated": "updated {time} ago",
+  "ui.slow": "every {minutes} minutes, because the GitHub quota is low",
+  "ui.refresh": "Refresh",
+  "ui.refreshing": "Refreshing…",
+  "ui.loading": "Loading from GitHub…",
+  "ui.score.running": "Running",
+  "ui.score.projects": "Projects",
+  "ui.score.review": "In review queue",
+  "ui.score.done": "Done this week",
+  "ui.score.memory": "Memory",
+  "ui.score.heavy": "Heavy jobs {used}/{capacity}",
+  "ui.job.none": "None",
+  "ui.job.running": "running for {time}",
+  "ui.job.queue": "waiting its turn for {time}",
+  "ui.job.memory": "waiting for memory for {time}",
+  "ui.job.others": "{count} more",
+  "ui.court.label": "Court: closer to the basket means closer to merge",
+  "ui.court.more": "+{count} tasks",
+  "ui.court.empty": "No tasks",
+  "ui.zone.perimeter": "Coding",
+  "ui.zone.perimeter_hint": "Doing, no open PR",
+  "ui.zone.mid": "Being checked",
+  "ui.zone.mid_hint": "CI running or needs work",
+  "ui.zone.paint": "Needs review",
+  "ui.zone.paint_hint": "CI passed",
+  "ui.zone.rim": "Ready to merge",
+  "ui.zone.rim_hint": "Review passed",
+  "ui.needs": "Needs you ({count})",
+  "ui.needs_none": "Nothing is waiting for you.",
+  "ui.need.memory": "Low memory",
+  "ui.need.blocked": "Timeout · Blocked",
+  "ui.need.agent_input": "Agent asks",
+  "ui.need.merge": "Ready to merge",
+  "ui.need.fouls": "{count} fouls, time to look",
+  "ui.need.review": "Needs review",
+  "ui.need.stale": "Standing still",
+  "ui.action.reply": "Reply",
+  "ui.action.open_pr": "Open PR",
+  "ui.action.open_checks": "See failures",
+  "ui.action.open_task": "Open task",
+  "ui.bench": "Bench · Ready",
+  "ui.bench_none": "No task is Ready yet.",
+  "ui.suggested": "Run next",
+  "ui.size": "size {size}",
+  "ui.size_l": "size L, split it",
+  "ui.no_size": "no size",
+  "ui.filter.project": "Filter by project",
+  "ui.filter.priority": "Filter by priority",
+  "ui.filter.all_projects": "All projects",
+  "ui.filter.all_priorities": "All priorities",
+  "ui.done_note": "Last 7 days",
+  "ui.no_tasks": "No tasks",
+  "ui.move": "Move to",
+  "ui.move_to": "Move to {status}",
+  "ui.move_task": "Change the status of {ref}",
+  "ui.saving": "Saving…",
+  "ui.sending": "Sending…",
+  "ui.cancel": "Cancel",
+  "ui.close": "Close",
+  "ui.dismiss": "Got it",
+  "ui.copy": "Copy",
+  "ui.copied": "Copied",
+  "ui.copy_failed": "Could not copy",
+  "ui.not_saved": "Not saved.",
+  "ui.data_from": "Showing data from {time}.",
+  "ui.no_data": "No data yet.",
+  "ui.block.title": "Move {ref} to Blocked",
+  "ui.block.label": "What is needed to go on?",
+  "ui.block.send": "Move to Blocked",
+  "ui.reply.label": "Your answer",
+  "ui.reply.send": "Reply and move to Ready",
+  "ui.fact.status": "Status",
+  "ui.fact.size": "Size",
+  "ui.fact.priority": "Priority",
+  "ui.fact.fouls": "Fouls",
+  "ui.draft": "draft",
+  "ui.copy_sheet": "Copy assignment",
+  "ui.open_issue": "Open on GitHub",
+  "ui.not_yet": "Not yet, because",
+  "ui.before_ready": "Missing before Ready",
+  "ui.task_missing": "This task was not found.",
+  "ui.season.project": "Project",
+  "ui.season.activity": "Last activity",
+  "ui.season.never": "never",
+  "ui.season.off": "off",
+  "ui.stack.flutter": "Flutter",
+  "ui.stack.web": "Web",
+  "ui.stack.backend": "Backend",
+  "ui.stack.other": "Other",
+  "ui.empty.title": "No tasks yet",
+  "ui.empty.text": "In Claude Code, describe a goal and let it be split into tasks:",
+  "ui.empty.goal": "<goal>",
+  "ui.empty.init": "For a new project, add the labels and rules first:",
+  "ui.setup.title": "No config yet",
+  "ui.setup.broken": "The config file has errors",
+  "ui.setup.run": "Run this in a terminal:",
+  "ui.setup.edit": "Then edit this file to add your projects:",
+  "ui.setup.auto": "This page updates by itself once the file is right."
 };
 
 // src/ui/locales/vi.json
@@ -8279,6 +8410,14 @@ var vi_default = {
   "error.not_managed": "{ref} không có nhãn cs:, nên Courtside không quản lý.",
   "error.no_open_pr": "{ref} không có PR nào đang mở.",
   "error.windows": "Courtside chưa hỗ trợ Windows. Hãy dùng macOS hoặc Linux.",
+  "error.port_used": "Cổng {port} đang được dùng. Có thể Courtside đã mở ở http://127.0.0.1:{port}. Muốn mở thêm thì dùng --port.",
+  "error.host": "Địa chỉ này không được phép.",
+  "error.origin": "Yêu cầu không đến từ trang Courtside nên bị từ chối.",
+  "error.token": "Courtside đã khởi động lại. Tải lại trang rồi thử lại.",
+  "error.bad_request": "Yêu cầu không hợp lệ.",
+  "error.no_page": "Không có trang này.",
+  "error.no_ui": "Bản cài này thiếu phần giao diện. Chạy lại setup.",
+  "error.server_gone": "Không kết nối được với Courtside trên máy này.",
   "error.usage": "Sai cách dùng: {detail}",
   "error.file": "Không đọc được file {path}.",
   "error.port_busy": "Cổng {port} đang được dùng. Chọn cổng khác bằng --port.",
@@ -8324,6 +8463,9 @@ var vi_default = {
   "cli.standup.none": "không có",
   "cli.standup.no_activity": "chưa có hoạt động",
   "cli.standup.last_activity": "hoạt động gần nhất {time} trước",
+  "cli.help.ui": "Mở giao diện trong trình duyệt",
+  "cli.ui.ready": "Courtside đang chạy ở {url}. Nhấn Ctrl-C để dừng.",
+  "cli.ui.open_failed": "Không tự mở được trình duyệt. Hãy mở địa chỉ trên.",
   "cli.tasks.none": "Chưa có task nào. Tạo bằng /courtside:plan trong Claude Code.",
   "cli.tasks.failed": "Không đọc được {repo}: {error}",
   "cli.fouls": "{count} lỗi",
@@ -8348,7 +8490,110 @@ var vi_default = {
   "cli.help.move": "Đổi trạng thái task",
   "cli.help.review": "Ghi kết quả review cho PR của task",
   "cli.help.run": "Chạy một việc nặng, lần lượt và khi đủ bộ nhớ",
-  "cli.help.locks": "Xem ai đang giữ và ai đang chờ khóa"
+  "cli.help.locks": "Xem ai đang giữ và ai đang chờ khóa",
+  "ui.nav.label": "Màn hình",
+  "ui.nav.court": "Sân đấu",
+  "ui.nav.board": "Bảng task",
+  "ui.nav.season": "Mùa giải · Dự án",
+  "ui.seconds": "{count} giây",
+  "ui.updated": "cập nhật {time} trước",
+  "ui.slow": "{minutes} phút một lần, vì gần hết lượt gọi GitHub",
+  "ui.refresh": "Cập nhật",
+  "ui.refreshing": "Đang cập nhật…",
+  "ui.loading": "Đang tải từ GitHub…",
+  "ui.score.running": "Đang chạy",
+  "ui.score.projects": "Dự án",
+  "ui.score.review": "Chờ review",
+  "ui.score.done": "Xong tuần này",
+  "ui.score.memory": "Bộ nhớ máy",
+  "ui.score.heavy": "Việc nặng {used}/{capacity}",
+  "ui.job.none": "Không có",
+  "ui.job.running": "đã chạy {time}",
+  "ui.job.queue": "chờ tới lượt {time}",
+  "ui.job.memory": "chờ bộ nhớ {time}",
+  "ui.job.others": "{count} việc khác",
+  "ui.court.label": "Sân: càng gần rổ càng gần merge",
+  "ui.court.more": "+{count} task",
+  "ui.court.empty": "Không có task",
+  "ui.zone.perimeter": "Đang code",
+  "ui.zone.perimeter_hint": "Doing, chưa có PR",
+  "ui.zone.mid": "Đang kiểm tra",
+  "ui.zone.mid_hint": "CI chạy hoặc cần sửa",
+  "ui.zone.paint": "Chờ review",
+  "ui.zone.paint_hint": "CI pass",
+  "ui.zone.rim": "Chờ merge",
+  "ui.zone.rim_hint": "Review đạt",
+  "ui.needs": "Cần bạn ({count})",
+  "ui.needs_none": "Không có gì đang chờ bạn.",
+  "ui.need.memory": "Thiếu bộ nhớ",
+  "ui.need.blocked": "Hội ý · Blocked",
+  "ui.need.agent_input": "Agent đang hỏi",
+  "ui.need.merge": "Chờ merge",
+  "ui.need.fouls": "{count} lỗi, nên dừng lại xem",
+  "ui.need.review": "Chờ review",
+  "ui.need.stale": "Đứng yên quá lâu",
+  "ui.action.reply": "Trả lời",
+  "ui.action.open_pr": "Mở PR",
+  "ui.action.open_checks": "Xem lỗi",
+  "ui.action.open_task": "Mở task",
+  "ui.bench": "Dự bị · Ready",
+  "ui.bench_none": "Chưa có task nào ở Ready.",
+  "ui.suggested": "Nên chạy",
+  "ui.size": "cỡ {size}",
+  "ui.size_l": "cỡ L, cần chia",
+  "ui.no_size": "chưa có cỡ",
+  "ui.filter.project": "Lọc theo dự án",
+  "ui.filter.priority": "Lọc theo ưu tiên",
+  "ui.filter.all_projects": "Mọi dự án",
+  "ui.filter.all_priorities": "Mọi ưu tiên",
+  "ui.done_note": "7 ngày gần nhất",
+  "ui.no_tasks": "Không có task",
+  "ui.move": "Chuyển sang",
+  "ui.move_to": "Chuyển sang {status}",
+  "ui.move_task": "Chuyển trạng thái của {ref}",
+  "ui.saving": "Đang lưu…",
+  "ui.sending": "Đang gửi…",
+  "ui.cancel": "Hủy",
+  "ui.close": "Đóng",
+  "ui.dismiss": "Đã hiểu",
+  "ui.copy": "Chép",
+  "ui.copied": "Đã chép",
+  "ui.copy_failed": "Không chép được",
+  "ui.not_saved": "Chưa lưu được.",
+  "ui.data_from": "Đang hiện dữ liệu lúc {time}.",
+  "ui.no_data": "Chưa có dữ liệu.",
+  "ui.block.title": "Chuyển {ref} sang Blocked",
+  "ui.block.label": "Cần gì để làm tiếp?",
+  "ui.block.send": "Chuyển sang Blocked",
+  "ui.reply.label": "Câu trả lời của bạn",
+  "ui.reply.send": "Trả lời và chuyển sang Ready",
+  "ui.fact.status": "Trạng thái",
+  "ui.fact.size": "Cỡ",
+  "ui.fact.priority": "Ưu tiên",
+  "ui.fact.fouls": "Lỗi",
+  "ui.draft": "bản nháp",
+  "ui.copy_sheet": "Chép phiếu giao việc",
+  "ui.open_issue": "Mở trên GitHub",
+  "ui.not_yet": "Chưa nên chạy vì",
+  "ui.before_ready": "Còn thiếu để sang Ready",
+  "ui.task_missing": "Không tìm thấy task này.",
+  "ui.season.project": "Dự án",
+  "ui.season.activity": "Hoạt động gần nhất",
+  "ui.season.never": "chưa có",
+  "ui.season.off": "đang tắt",
+  "ui.stack.flutter": "Flutter",
+  "ui.stack.web": "Web",
+  "ui.stack.backend": "Backend",
+  "ui.stack.other": "Khác",
+  "ui.empty.title": "Chưa có task nào",
+  "ui.empty.text": "Trong Claude Code, nêu mục tiêu để chia thành task:",
+  "ui.empty.goal": "<mục tiêu>",
+  "ui.empty.init": "Dự án mới thì chuẩn bị nhãn và luật trước:",
+  "ui.setup.title": "Chưa có cấu hình",
+  "ui.setup.broken": "File cấu hình có lỗi",
+  "ui.setup.run": "Chạy lệnh này trong terminal:",
+  "ui.setup.edit": "Rồi sửa file này để khai báo dự án của bạn:",
+  "ui.setup.auto": "Trang này tự cập nhật khi file đúng."
 };
 
 // src/cli/say.ts
@@ -8356,11 +8601,7 @@ var DICTIONARIES = { vi: vi_default, en: en_default };
 var language = "en";
 var setLanguage = (value) => void (language = value);
 var dictionary = () => DICTIONARIES[language];
-function say(code, params = {}) {
-  const words = dictionary();
-  const resolved = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, typeof v === "string" && /^(memory|status|review)\.\w+$/.test(v) ? translate(words, v) : v]));
-  return translate(words, code, resolved);
-}
+var say = (code, params = {}) => phrase(dictionary(), { code, params });
 var sayMessage = (message) => say(message.code, message.params);
 var sayDuration = (ms) => duration(dictionary(), ms);
 var print = (line = "") => void process.stdout.write(`${line}
@@ -8396,10 +8637,10 @@ function setup() {
   const program = programPath();
   if (dirname(program) !== bin) {
     replaceFile(join2(bin, "courtside.mjs"), (t) => copyFileSync(program, t));
-    const ui = join2(dirname(program), "ui");
-    if (existsSync(ui)) {
+    const ui2 = join2(dirname(program), "ui");
+    if (existsSync(ui2)) {
       rmSync(join2(bin, "ui"), { recursive: true, force: true });
-      cpSync(ui, join2(bin, "ui"), { recursive: true });
+      cpSync(ui2, join2(bin, "ui"), { recursive: true });
     }
   }
   replaceFile(join2(bin, "courtside"), (t) => {
@@ -8466,7 +8707,62 @@ import { existsSync as existsSync2, writeFileSync as writeFileSync3 } from "node
 import { dirname as dirname2, join as join4 } from "node:path";
 import { createInterface } from "node:readline/promises";
 
+// src/core/globs.ts
+function normalize(pattern) {
+  const p = pattern.trim().replace(/^\.?\//, "").replace(/\/+$/, "").toLowerCase();
+  if (p === "" || p === "." || /\s/.test(p) || p.startsWith("!") || p.split("/").includes("..")) return null;
+  if (/[{}()]/.test(p)) return [p.slice(0, p.search(/[^/]*[{}()]/)), "**"].join("").split("/").filter(Boolean);
+  const segments = p.split("/").map((s) => s.replace(/\[[^\]]*\]?/g, "*"));
+  return segments.at(-1) === "**" ? segments : [...segments, "**"];
+}
+function wildcardsMeet(a, b, i = 0, j = 0, memo = /* @__PURE__ */ new Map()) {
+  const key = `${i},${j}`;
+  const known = memo.get(key);
+  if (known !== void 0) return known;
+  let result;
+  if (i === a.length && j === b.length) result = true;
+  else if (a[i] === "*") result = wildcardsMeet(a, b, i + 1, j, memo) || j < b.length && wildcardsMeet(a, b, i, j + 1, memo);
+  else if (b[j] === "*") result = wildcardsMeet(a, b, i, j + 1, memo) || i < a.length && wildcardsMeet(a, b, i + 1, j, memo);
+  else result = i < a.length && j < b.length && (a[i] === b[j] || a[i] === "?" || b[j] === "?") && wildcardsMeet(a, b, i + 1, j + 1, memo);
+  memo.set(key, result);
+  return result;
+}
+function segmentsMeet(a, b, i = 0, j = 0, memo = /* @__PURE__ */ new Map()) {
+  const key = `${i},${j}`;
+  const known = memo.get(key);
+  if (known !== void 0) return known;
+  let result;
+  if (i === a.length && j === b.length) result = true;
+  else if (a[i] === "**") result = segmentsMeet(a, b, i + 1, j, memo) || j < b.length && segmentsMeet(a, b, i, j + 1, memo);
+  else if (b[j] === "**") result = segmentsMeet(a, b, i, j + 1, memo) || i < a.length && segmentsMeet(a, b, i + 1, j, memo);
+  else result = i < a.length && j < b.length && wildcardsMeet(a[i], b[j]) && segmentsMeet(a, b, i + 1, j + 1, memo);
+  memo.set(key, result);
+  return result;
+}
+function patternsOverlap(a, b) {
+  const x = normalize(a);
+  const y = normalize(b);
+  return x === null || y === null || segmentsMeet(x, y);
+}
+function scopesOverlap(a, b) {
+  if (a.length === 0 || b.length === 0) return true;
+  return a.some((x) => b.some((y) => patternsOverlap(x, y)));
+}
+
 // src/core/next.ts
+var taskKey = (t) => refKey(t.repo, t.number);
+var keyOf = (ref) => ref.toLowerCase();
+var PRIORITY = { p0: 0, p1: 1, p2: 2 };
+var SIZE = { s: 0, m: 1, l: 2 };
+function readyOrder(config) {
+  const rank = (t) => config.projects.find((p) => p.id === t.projectId)?.priority ?? Infinity;
+  const size = (t) => t.size ? SIZE[t.size] : 3;
+  return (a, b) => PRIORITY[a.priority] - PRIORITY[b.priority] || // Equal ranks give 0, including Infinity - Infinity = NaN.
+  rank(a) - rank(b) || size(a) - size(b) || Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.number - b.number;
+}
+function runningProjects(tasks2) {
+  return new Set(tasks2.filter((t) => t.running).map((t) => t.projectId));
+}
 function capacityProblems(task2, running, limits) {
   const problems = [];
   if (running.length >= limits.running_tasks) problems.push({ code: "next.running_full", params: { count: running.length, limit: limits.running_tasks } });
@@ -8474,6 +8770,45 @@ function capacityProblems(task2, running, limits) {
   if (!projects.has(task2.projectId) && projects.size >= limits.active_projects)
     problems.push({ code: "next.projects_full", params: { count: projects.size, limit: limits.active_projects } });
   return problems;
+}
+function dependencyState(task2, fallback) {
+  if (!task2) return fallback ?? "unknown";
+  if (task2.status !== "done") return "open";
+  return task2.notOnDefaultBranch ? "not_on_default_branch" : "done";
+}
+function planNext({ tasks: tasks2, config, dependencies }) {
+  const { limits } = config;
+  const waiting = tasks2.filter((t) => t.awaitingReview);
+  const reviewFull = waiting.length >= limits.review_queue;
+  const byAge = (a, b) => Date.parse(a.since) - Date.parse(b.since);
+  const handleFirst = [
+    ...tasks2.filter((t) => t.status === "blocked").sort(byAge).map((t) => ({ ref: t.ref, reason: t.blockedReason ? { code: "next.blocked", params: { reason: t.blockedReason } } : { code: "next.blocked_no_reason" } })),
+    ...reviewFull ? [{ ref: null, reason: { code: "next.review_full", params: { count: waiting.length, limit: limits.review_queue } } }] : [],
+    ...tasks2.filter((t) => t.status === "review" && t.pr?.fouledOut).sort(byAge).map((t) => ({ ref: t.ref, reason: { code: "next.fouls", params: { count: t.pr?.fouls ?? 0 } } }))
+  ];
+  const known = new Map(tasks2.map((t) => [taskKey(t), t]));
+  const running = tasks2.filter((t) => t.running);
+  const run2 = [];
+  const skipped = [];
+  for (const task2 of tasks2.filter((t) => t.status === "ready").sort(readyOrder(config))) {
+    const reasons = reviewFull ? [{ code: "next.review_full", params: { count: waiting.length, limit: limits.review_queue } }] : [];
+    reasons.push(...task2.readyProblems);
+    if (!config.projects.find((p) => p.id === task2.projectId)?.active) reasons.push({ code: "next.project_inactive" });
+    reasons.push(...capacityProblems(task2, running, limits));
+    for (const ref of task2.dependsOn) {
+      const state = dependencyState(known.get(keyOf(ref)), dependencies[keyOf(ref)]);
+      if (state !== "done") reasons.push({ code: `next.depends_${state}`, params: { ref } });
+    }
+    for (const other of running)
+      if (sameRepo(other.repo, task2.repo) && scopesOverlap(task2.filesInScope, other.filesInScope)) reasons.push({ code: "next.overlap", params: { ref: other.ref } });
+    if (reasons.length > 0) skipped.push({ ref: task2.ref, title: task2.title, reasons });
+    else {
+      run2.push({ ref: task2.ref, title: task2.title });
+      running.push(task2);
+    }
+  }
+  const hold = reviewFull && skipped.length > 0 ? { code: "next.review_full", params: { count: waiting.length, limit: limits.review_queue } } : null;
+  return { handleFirst, run: run2, hold, skipped };
 }
 
 // src/core/ready.ts
@@ -8538,6 +8873,14 @@ function closedSince(now) {
   return new Date(Math.min(weekStart(now).getTime(), now.getTime() - 7 * 864e5));
 }
 var doneSince = (tasks2, from) => tasks2.filter((t) => t.status === "done" && Date.parse(t.since) >= from.getTime());
+function countsOf(tasks2, now) {
+  return {
+    running: tasks2.filter((t) => t.running).length,
+    activeProjects: runningProjects(tasks2).size,
+    reviewQueue: tasks2.filter((t) => t.awaitingReview).length,
+    doneThisWeek: doneSince(tasks2, weekStart(now)).length
+  };
+}
 var isStale = (task2, staleHours, now) => task2.running && now.getTime() - Date.parse(task2.since) > staleHours * 36e5;
 function needsOf(tasks2, limits, now, extra) {
   const oldest = [...tasks2].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
@@ -8574,6 +8917,7 @@ function projectSummaries(tasks2, projects, now) {
     };
   });
 }
+var benchOf = (tasks2, config) => tasks2.filter((t) => t.status === "ready").sort(readyOrder(config)).map((t) => t.ref);
 function standupOf(tasks2, needs, projects, from) {
   const find = (ref) => tasks2.find((t) => t.ref === ref);
   const needed = new Set(needs.map((n) => n.ref));
@@ -8803,6 +9147,18 @@ async function loadBoard(config, projects = config.projects, closedFrom = closed
   );
   return { tasks: results.flatMap((r) => r.tasks), errors: results.flatMap((r) => r.errors) };
 }
+async function loadDependencies(tasks2) {
+  const known = new Set(tasks2.map((t) => refKey(t.repo, t.number)));
+  const wanted = new Map(tasks2.filter((t) => t.status === "ready").flatMap((t) => t.dependsOn).map((r) => [r.toLowerCase(), r]));
+  const missing = [...wanted].filter(([key]) => !known.has(key));
+  const states = await Promise.all(
+    missing.map(async ([key, ref]) => {
+      const [repo = "", number = ""] = ref.split("#");
+      return [key, await fetchDependency({ repo, number: Number(number) })];
+    })
+  );
+  return Object.fromEntries(states);
+}
 function projectById(config, id) {
   const project = config.projects.find((p) => p.id === id);
   if (!project) throw new CourtsideError("error.unknown_project", { id }, EXIT.usage);
@@ -8852,6 +9208,12 @@ async function checkCapacity(config, issue, project) {
   if (!task2 || task2.running) return;
   const problems = capacityProblems(task2, tasks2.filter((t) => t.running && !own(t)), config.limits);
   if (problems.length > 0) throw new CourtsideError("error.no_capacity", { ref: task2.ref }, EXIT.notEligible, problems);
+}
+async function setPriority(config, text, priority) {
+  const { ref } = resolveRef(config, text);
+  const issue = await fetchIssue(ref);
+  if (statusLabelsOf(issue.labels).length === 0) throw new CourtsideError("error.not_managed", { ref: text }, EXIT.notEligible);
+  await swapLabel(ref, issue.labels, PRIORITIES, priority);
 }
 async function createTask(config, input) {
   const project = projectById(config, input.projectId);
@@ -9297,6 +9659,338 @@ async function standup(config, args) {
   return board.errors.length > 0 ? EXIT.error : EXIT.ok;
 }
 
+// src/cli/ui.ts
+import { dirname as dirname3, join as join7 } from "node:path";
+
+// src/server/http.ts
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync as existsSync3, readdirSync as readdirSync3, readFileSync as readFileSync6 } from "node:fs";
+import { createServer } from "node:http";
+import { extname, join as join6 } from "node:path";
+
+// src/core/api.ts
+var TOKEN_HEADER = "x-courtside-token";
+var MOVABLE = ["backlog", "ready", "blocked"];
+
+// src/server/store.ts
+import { realpathSync } from "node:fs";
+import { basename, sep } from "node:path";
+var NORMAL_SECONDS = 60;
+var SLOW_SECONDS = 300;
+var LOW_QUOTA = 1e3;
+var VIEWER_GONE_MS = 15e3;
+var MEMORY_CACHE_MS = 5e3;
+var SHARED_PROBLEMS = /* @__PURE__ */ new Set(["error.network", "error.gh_auth", "error.gh_missing"]);
+var EMPTY = { tasks: [], updatedAt: null, error: null };
+var Store = class {
+  config = null;
+  configText = null;
+  configError = null;
+  loaded = /* @__PURE__ */ new Map();
+  /** Counts writes per project. A read that began before a write must not bring old data back. */
+  writes = /* @__PURE__ */ new Map();
+  dependencies = {};
+  refreshing = null;
+  lastRefresh = 0;
+  lastViewer = 0;
+  memory = null;
+  timer;
+  setupCommand;
+  constructor(setupCommand) {
+    this.setupCommand = setupCommand;
+    this.timer = setInterval(() => this.refreshIfDue(), 2e3);
+    this.timer.unref();
+  }
+  close() {
+    clearInterval(this.timer);
+  }
+  /** Throws the reason when there is no usable config. */
+  requireConfig() {
+    this.readConfig();
+    if (this.config) return this.config;
+    throw this.configError ?? new CourtsideError("error.no_config", { path: configPath() });
+  }
+  async state() {
+    this.lastViewer = Date.now();
+    this.readConfig();
+    if (!this.config) return this.setupState();
+    this.refreshIfDue();
+    return this.boardState(this.config);
+  }
+  /** Several callers share one refresh. */
+  refresh() {
+    this.refreshing ??= this.load().finally(() => {
+      this.refreshing = null;
+    });
+    return this.refreshing;
+  }
+  /** Runs a write, then reads that project again. */
+  async write(projectId, action) {
+    const bump = () => void this.writes.set(projectId, (this.writes.get(projectId) ?? 0) + 1);
+    bump();
+    try {
+      await action();
+    } finally {
+      bump();
+      const config = this.config;
+      const project = config?.projects.find((p) => p.id === projectId);
+      if (config && project) await this.loadOne(config, project);
+    }
+  }
+  // ---- Config ----
+  /** Read on every request, so an edited config takes effect without a restart. */
+  readConfig() {
+    const text = readConfigText();
+    if (text === this.configText && (this.config ?? this.configError)) return;
+    this.configText = text;
+    try {
+      this.config = loadConfig();
+      this.configError = null;
+      this.lastRefresh = 0;
+    } catch (error) {
+      if (!(error instanceof CourtsideError)) throw error;
+      this.config = null;
+      this.configError = error;
+    }
+  }
+  setupState() {
+    const language2 = /^\s*"?language"?:\s*["']?(vi|en)\b/m.exec(this.configText ?? "")?.[1];
+    const missing = this.configText === null;
+    const error = this.configError;
+    return { kind: "setup", language: language2 ?? null, configPath: configPath(), error: missing || !error ? null : { detail: error.detail, reasons: error.reasons }, command: this.setupCommand };
+  }
+  // ---- Reading GitHub ----
+  refreshSeconds() {
+    const rate = rateLimit();
+    return rate && rate.remaining < LOW_QUOTA && Date.parse(rate.resetAt) > Date.now() ? SLOW_SECONDS : NORMAL_SECONDS;
+  }
+  refreshIfDue() {
+    const now = Date.now();
+    if (!this.config || this.refreshing || now - this.lastViewer > VIEWER_GONE_MS || now - this.lastRefresh < this.refreshSeconds() * 1e3) return;
+    void this.refresh();
+  }
+  async load() {
+    const config = this.config;
+    if (!config) return;
+    this.lastRefresh = Date.now();
+    await Promise.all(config.projects.map((p) => this.loadOne(config, p)));
+    const tasks2 = config.projects.flatMap((p) => this.of(p.id).tasks);
+    this.dependencies = await loadDependencies(tasks2).catch(() => ({}));
+  }
+  of(projectId) {
+    return this.loaded.get(projectId) ?? EMPTY;
+  }
+  async loadOne(config, project) {
+    const startedAt = this.writes.get(project.id) ?? 0;
+    let result;
+    try {
+      result = { tasks: await loadProject(project, config, closedSince(/* @__PURE__ */ new Date())), updatedAt: (/* @__PURE__ */ new Date()).toISOString(), error: null };
+    } catch (error) {
+      result = { ...this.of(project.id), error: toMessage(error) };
+    }
+    if ((this.writes.get(project.id) ?? 0) === startedAt) this.loaded.set(project.id, result);
+  }
+  // ---- Putting it together ----
+  readMemory(minFree) {
+    if (!this.memory || Date.now() - this.memory.at > MEMORY_CACHE_MS) this.memory = { at: Date.now(), reading: readMemory(minFree) };
+    return this.memory.reading;
+  }
+  async boardState(config) {
+    const now = /* @__PURE__ */ new Date();
+    const results = config.projects.map((project) => ({ project, ...this.of(project.id) }));
+    const tasks2 = results.flatMap((r) => r.tasks);
+    const failed = results.flatMap((r) => r.error ? [{ projectId: r.project.id, repo: r.project.repo, error: r.error, dataFrom: r.updatedAt }] : []);
+    const first = failed[0]?.error;
+    const shared = first && failed.length === results.length && SHARED_PROBLEMS.has(first.code) && failed.every((f) => f.error.code === first.code);
+    const heavy = heavyStatus(config.limits.heavy_jobs);
+    const memory = await this.readMemory(config.limits.min_free_memory_percent);
+    return {
+      kind: "board",
+      language: config.language,
+      // Until every repo has answered once, the numbers would be wrong.
+      updatedAt: results.every((r) => r.updatedAt ?? r.error) ? results.map((r) => r.updatedAt).sort((a, b) => (b ?? "").localeCompare(a ?? ""))[0] ?? null : null,
+      refreshing: this.refreshing !== null,
+      refreshSeconds: this.refreshSeconds(),
+      problem: shared ? first : null,
+      repoProblems: shared ? [] : failed,
+      limits: config.limits,
+      counts: countsOf(tasks2, now),
+      projects: projectSummaries(tasks2, config.projects, now),
+      tasks: tasks2,
+      needs: needsOf(tasks2, config.limits, now, { memoryWaiting: memoryStarved(heavy), agentInput: [] }),
+      bench: benchOf(tasks2, config),
+      next: planNext({ tasks: tasks2, config, dependencies: this.dependencies }),
+      memory: { level: memory.level, warnings: memory.warnings },
+      heavy: { capacity: heavy.capacity, running: heavy.running.map((t) => describeJob(t, "running", config)), waiting: heavy.waiting.map((t) => describeJob(t, t.reason, config)) },
+      agents: {}
+    };
+  }
+};
+function realPath(path) {
+  try {
+    return realpathSync(expandHome(path));
+  } catch {
+    return expandHome(path);
+  }
+}
+function describeJob(ticket, reason, config) {
+  const project = config.projects.find((p) => `${ticket.cwd}${sep}`.startsWith(`${realPath(p.path)}${sep}`));
+  return { where: project?.code ?? basename(ticket.cwd), command: ticket.command.join(" "), since: reason === "running" ? ticket.stateSince : ticket.createdAt, reason };
+}
+
+// src/server/http.ts
+var MAX_BODY = 64 * 1024;
+var PAGES = /* @__PURE__ */ new Set(["/", "/board", "/projects"]);
+var TYPES = { ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml" };
+var HEADERS = {
+  "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Cache-Control": "no-store"
+};
+var Refused = class extends Error {
+  status;
+  code;
+  constructor(status, code) {
+    super(code);
+    this.status = status;
+    this.code = code;
+  }
+};
+function loadUi(folder) {
+  const files = /* @__PURE__ */ new Map();
+  if (!existsSync3(join6(folder, "index.html"))) return { index: null, files };
+  for (const entry of readdirSync3(folder, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || entry.name === "index.html") continue;
+    const path = join6(entry.parentPath, entry.name);
+    files.set(path.slice(folder.length).replaceAll("\\", "/"), readFileSync6(path));
+  }
+  return { index: readFileSync6(join6(folder, "index.html"), "utf8"), files };
+}
+async function startServer(options) {
+  const token = randomBytes(32).toString("base64url");
+  const store = new Store(options.setupCommand);
+  const ui2 = loadUi(options.uiFolder);
+  let hosts = /* @__PURE__ */ new Set();
+  const checkWrite = (request) => {
+    const origin = request.headers.origin;
+    if (!origin || ![...hosts].some((h) => origin === `http://${h}`)) throw new Refused(403, "error.origin");
+    const given = Buffer.from(String(request.headers[TOKEN_HEADER] ?? ""));
+    const wanted = Buffer.from(token);
+    if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) throw new Refused(403, "error.token");
+  };
+  const writeTask = async (request, ref, field) => {
+    const input = await readJson(request);
+    const config = store.requireConfig();
+    const { project } = resolveRef(config, ref);
+    if (field === "priority") {
+      const priority = input["priority"];
+      if (priority !== "p0" && priority !== "p1" && priority !== "p2") throw new Refused(400, "error.bad_request");
+      await store.write(project.id, () => setPriority(config, ref, priority));
+      return;
+    }
+    const { status, reason } = input;
+    if (!MOVABLE.includes(status) || reason !== void 0 && typeof reason !== "string") throw new Refused(400, "error.bad_request");
+    await store.write(project.id, () => moveTask(config, ref, status, { reason }));
+  };
+  const handle = async (request, response) => {
+    if (!hosts.has(request.headers.host ?? "")) throw new Refused(403, "error.host");
+    const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    if (request.method === "POST") {
+      checkWrite(request);
+      const target = /^\/api\/tasks\/([\w.-]+)\/([\w.-]+)\/(\d+)\/(status|priority)$/.exec(pathname);
+      if (target) await writeTask(request, `${target[1]}/${target[2]}#${Number(target[3])}`, target[4]);
+      else if (pathname === "/api/refresh") {
+        store.requireConfig();
+        await store.refresh();
+      } else throw new Refused(404, "error.no_page");
+      return sendJson(response, 200, await store.state());
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") throw new Refused(405, "error.bad_request");
+    if (pathname === "/api/state") return sendJson(response, 200, await store.state());
+    if (PAGES.has(pathname)) {
+      if (ui2.index === null) throw new Refused(500, "error.no_ui");
+      return send(response, 200, "text/html; charset=utf-8", ui2.index.replace("__COURTSIDE_TOKEN__", token));
+    }
+    const file = ui2.files.get(pathname);
+    if (!file) throw new Refused(404, "error.no_page");
+    send(response, 200, TYPES[extname(pathname)] ?? "application/octet-stream", file);
+  };
+  const server = createServer((request, response) => {
+    handle(request, response).catch((error) => {
+      if (response.headersSent) return response.destroy();
+      const { status, body } = failure2(error);
+      sendJson(response, status, body);
+    });
+  });
+  await listen(server, options.port);
+  const { port } = server.address();
+  hosts = /* @__PURE__ */ new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: () => {
+      store.close();
+      server.closeAllConnections();
+      return new Promise((resolve) => server.close(() => resolve()));
+    }
+  };
+}
+function listen(server, port) {
+  return new Promise((resolve, reject) => {
+    server.once("error", (error) => reject(error.code === "EADDRINUSE" ? new CourtsideError("error.port_used", { port }) : error));
+    server.listen(port, "127.0.0.1", resolve);
+  });
+}
+function failure2(error) {
+  if (error instanceof Refused) return { status: error.status, body: { error: { detail: { code: error.code }, reasons: [] } } };
+  const reasons = error instanceof CourtsideError ? error.reasons : [];
+  const body = { error: { detail: toMessage(error), reasons } };
+  if (!(error instanceof CourtsideError)) return { status: 500, body };
+  if (error.detail.code === "error.repo_not_in_config") return { status: 403, body };
+  return { status: { [EXIT.usage]: 400, [EXIT.notEligible]: 409 }[error.exitCode] ?? 502, body };
+}
+async function readJson(request) {
+  if (!/^application\/json\b/.test(request.headers["content-type"] ?? "")) throw new Refused(415, "error.bad_request");
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new Refused(413, "error.bad_request");
+    chunks.push(chunk);
+  }
+  try {
+    const value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (value !== null && typeof value === "object" && !Array.isArray(value)) return value;
+  } catch {
+  }
+  throw new Refused(400, "error.bad_request");
+}
+function send(response, status, type, body) {
+  response.writeHead(status, { ...HEADERS, "Content-Type": type });
+  response.end(body);
+}
+var sendJson = (response, status, value) => send(response, status, "application/json; charset=utf-8", JSON.stringify(value));
+
+// src/cli/ui.ts
+var DEFAULT_PORT = "4455";
+async function ui(args) {
+  const { values } = parse(args, { port: { type: "string" }, "no-open": { type: "boolean" } }, { names: [] });
+  const program = programPath();
+  const server = await startServer({ port: wholeNumber(values.port ?? DEFAULT_PORT, "--port", 65535), uiFolder: join7(dirname3(program), "ui"), setupCommand: `node "${program}" setup` });
+  print(say("cli.ui.ready", { url: server.url }));
+  if (!values["no-open"]) {
+    const opened = await exec(process.platform === "darwin" ? "open" : "xdg-open", [server.url]);
+    if (opened.code !== 0) printError(say("cli.ui.open_failed"));
+  }
+  await new Promise((resolve) => {
+    process.once("SIGINT", resolve);
+    process.once("SIGTERM", resolve);
+  });
+  await server.close();
+  return 0;
+}
+
 // src/cli/main.ts
 var COMMANDS = [
   ["setup", "setup"],
@@ -9309,7 +10003,8 @@ var COMMANDS = [
   ["review", "task review <ref> pass|changes --note <text>"],
   ["run", "run [--wait <s>] [--ignore-memory] -- <command>"],
   ["locks", "locks [--json]"],
-  ["standup", "standup [--since 24h] [--json]"]
+  ["standup", "standup [--since 24h] [--json]"],
+  ["ui", "ui [--port 4455] [--no-open]"]
 ];
 function help() {
   print(say("cli.help", { version: "0.1.0" }));
@@ -9354,6 +10049,8 @@ async function dispatch(args) {
       return locks(loadConfig(), rest2);
     case "standup":
       return standup(loadConfig(), rest2);
+    case "ui":
+      return ui(rest2);
     default:
       throw usage(command);
   }
