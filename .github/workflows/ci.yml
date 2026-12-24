@@ -35,6 +35,8 @@ jobs:
         run: |
           git status --porcelain -- plugin/dist
           test -z "$(git status --porcelain -- plugin/dist)"
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
       - name: The plugin is valid
         run: |
           npm install --global @anthropic-ai/claude-code
