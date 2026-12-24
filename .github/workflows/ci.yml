@@ -35,3 +35,8 @@ jobs:
         run: |
           git status --porcelain -- plugin/dist
           test -z "$(git status --porcelain -- plugin/dist)"
+      - name: The plugin is valid
+        run: |
+          npm install --global @anthropic-ai/claude-code
+          claude plugin validate . --strict
+          claude plugin validate ./plugin --strict
