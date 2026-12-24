@@ -10,10 +10,10 @@ declare module "vitest" {
   }
 }
 
-/** Bundles the CLI outside plugin/dist, so tests never touch the committed copy. */
+/** Builds everything outside plugin/dist, so tests never touch the committed copy. */
 export default function setup(project: TestProject): () => void {
   const dir = mkdtempSync(join(tmpdir(), "courtside-build-"));
-  execFileSync(process.execPath, ["scripts/build.mjs", "--cli-only", "--out", dir], { stdio: "inherit" });
+  execFileSync(process.execPath, ["scripts/build.mjs", "--out", dir], { stdio: "inherit" });
   project.provide("program", join(dir, "courtside.mjs"));
   return () => rmSync(dir, { recursive: true, force: true });
 }

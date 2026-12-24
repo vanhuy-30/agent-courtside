@@ -9,6 +9,7 @@ import { print, printError, printJson, say, sayMessage, setLanguage } from "./sa
 import { setup } from "./setup.ts";
 import { standup } from "./standup.ts";
 import { locks, task, tasks } from "./tasks.ts";
+import { ui } from "./ui.ts";
 
 declare const COURTSIDE_VERSION: string;
 
@@ -24,6 +25,7 @@ const COMMANDS: readonly (readonly [string, string])[] = [
   ["run", "run [--wait <s>] [--ignore-memory] -- <command>"],
   ["locks", "locks [--json]"],
   ["standup", "standup [--since 24h] [--json]"],
+  ["ui", "ui [--port 4455] [--no-open]"],
 ];
 
 function help(): void {
@@ -71,6 +73,8 @@ async function dispatch(args: string[]): Promise<number> {
       return locks(loadConfig(), rest);
     case "standup":
       return standup(loadConfig(), rest);
+    case "ui":
+      return ui(rest);
     default:
       throw usage(command);
   }

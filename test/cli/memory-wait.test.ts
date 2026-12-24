@@ -26,9 +26,9 @@ describe("waiting for memory", () => {
   });
   it("needs two good readings, five seconds apart", async () => {
     const began = Date.now();
-    const result = await start(createWorld(), ["run", "--", ...node("console.log('ran')")]).done;
+    const result = await start(createWorld(), ["run", "--wait", "12", "--", ...node("console.log('ran')")]).done;
     // Under real memory pressure this job rightly waits longer, or gives up.
     if (result.code === 0) expect(Date.now() - began).toBeGreaterThan(4900);
     else expect(result.code).toBe(75);
-  }, 330_000);
+  });
 });

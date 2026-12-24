@@ -7,6 +7,12 @@ export function translate(dictionary: Dictionary, key: string, params: Message["
   return (dictionary[key] ?? key).replace(/\{(\w+)\}/g, (whole, name: string) => String(params[name] ?? whole));
 }
 
+/** Translates a message. A parameter may itself be a phrase, such as a memory level. */
+export function phrase(dictionary: Dictionary, { code, params = {} }: Message): string {
+  const resolved = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, typeof v === "string" && /^(memory|status|review)\.\w+$/.test(v) ? translate(dictionary, v) : v]));
+  return translate(dictionary, code, resolved);
+}
+
 const MINUTE = 60_000;
 
 /** "3 phút" / "1 giờ 10 phút" / "2 ngày", using `time.*` keys. */

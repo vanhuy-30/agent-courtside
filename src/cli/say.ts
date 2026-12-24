@@ -1,4 +1,4 @@
-import { duration, translate, type Dictionary } from "../core/i18n.ts";
+import { duration, phrase, type Dictionary } from "../core/i18n.ts";
 import type { Language, Message } from "../core/types.ts";
 import en from "../ui/locales/en.json" with { type: "json" };
 import vi from "../ui/locales/vi.json" with { type: "json" };
@@ -9,12 +9,7 @@ let language: Language = "en";
 export const setLanguage = (value: Language): void => void (language = value);
 export const dictionary = (): Dictionary => DICTIONARIES[language];
 
-export function say(code: string, params: Message["params"] = {}): string {
-  const words = dictionary();
-  // A parameter may itself be a phrase, such as a memory level.
-  const resolved = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, typeof v === "string" && /^(memory|status|review)\.\w+$/.test(v) ? translate(words, v) : v]));
-  return translate(words, code, resolved);
-}
+export const say = (code: string, params: Message["params"] = {}): string => phrase(dictionary(), { code, params });
 
 export const sayMessage = (message: Message): string => say(message.code, message.params);
 export const sayDuration = (ms: number): string => duration(dictionary(), ms);
