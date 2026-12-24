@@ -69,6 +69,14 @@ Phiên sau đọc file này trước rồi làm tiếp, không làm lại từ �
   - Chạy `setup` từ bản đã cài làm mất giao diện khi thư mục home là liên kết.
 - **Bản clone sạch từ GitHub:** `npm ci`, typecheck, lint, 298 test đơn vị, build (`plugin/dist` không đổi), `claude plugin validate --strict` cho cả hai, 57 test trình duyệt đều pass trên macOS. CI chạy đúng các lệnh này trên Ubuntu và macOS.
 
+## Sau v0.1: giới hạn theo từng máy
+Theo yêu cầu của chủ repo: repo không ghi cấu hình của một máy cụ thể.
+
+- `running_tasks`, `heavy_jobs`, `min_free_memory_percent` nhận `auto`, và đó là giá trị trong config mẫu.
+- `ai_plan` do người dùng khai. Các mức 1, 3, 5 agent là ước lượng, chưa đo với từng gói thật.
+- `doctor` in giới hạn đang dùng. README có thêm phần Courtside đọc gì từ máy.
+- Sửa một lỗi có từ v0.1: nếu lần cập nhật đầu tiên xong đúng lúc server đang đọc bộ nhớ, trang đứng ở "Chưa có dữ liệu" tới một phút.
+
 ## Quyết định đã tự đưa ra
 
 - **Khóa việc nặng** là hàng đợi có đánh số, mỗi tiến trình một file. Không có bước "cướp khóa", nên hai người chờ cùng dọn một người giữ đã chết cũng không thể cùng chạy.

@@ -104,7 +104,7 @@
   "run.not_found": "Không chạy được lệnh: {command}",
 
   "cli.help": "Courtside {version}: quản lý task của nhiều dự án.\n\nCách dùng: courtside <lệnh> [tùy chọn]\n",
-  "cli.setup.created": "Đã tạo {path}. Mở file này để khai báo dự án.",
+  "cli.setup.created": "Đã tạo {path}. Mở file này để khai báo dự án và gói AI của bạn (ai_plan).",
   "cli.setup.kept": "Giữ nguyên {path}.",
   "cli.setup.installed": "Đã chép bản chạy vào {path}.",
   "cli.doctor.node": "Node {version} (cần từ 22.12)",
@@ -112,6 +112,7 @@
   "cli.doctor.gh": "gh đã đăng nhập: {login}",
   "cli.doctor.gh_failed": "gh",
   "cli.doctor.config": "Config {path}",
+  "cli.doctor.limits": "Giới hạn đang dùng: {running} task chạy, {heavy} việc nặng, trống {free}% bộ nhớ (máy {memory} GB, {cores} nhân)",
   "cli.doctor.repo": "{repo}: đọc và ghi được",
   "cli.doctor.repo_readonly": "{repo}: không có quyền ghi",
   "cli.doctor.repo_no_issues": "{repo}: Issues đang tắt",

@@ -1,7 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { totalmem } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { thisMachine } from "../../src/adapters/home.ts";
+import { autoLimits } from "../../src/core/limits.ts";
 import { createWorld } from "../fixtures/world.ts";
 import { courtside, start } from "./program.ts";
 
@@ -123,6 +126,14 @@ describe("doctor", () => {
     expect(report.ok).toBe(false);
     expect(report.checks.find((c) => c.code === "cli.doctor.repo_failed")?.message).toContain("acme/orders-api");
     expect(report.checks.filter((c) => c.code === "cli.doctor.repo")).toHaveLength(3);
+  });
+  it("shows the limits in use, and what they follow", async () => {
+    const auto = { running_tasks: "auto", heavy_jobs: "auto", min_free_memory_percent: "auto" } as const;
+    const report = await doctor(createWorld({ language: "en", limits: auto, aiPlan: "medium" }));
+    const expected = autoLimits(thisMachine(), "medium");
+    const { message } = report.checks.find((c) => c.code === "cli.doctor.limits") ?? {};
+    expect(message).toContain(`${expected.running_tasks} running, ${expected.heavy_jobs} heavy, ${expected.min_free_memory_percent}% memory free`);
+    expect(message).toContain(`${Math.round(totalmem() / 1024 ** 3)} GB`);
   });
   it("reports missing login and read-only access", async () => {
     const world = createWorld();

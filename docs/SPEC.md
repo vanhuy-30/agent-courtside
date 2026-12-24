@@ -38,7 +38,7 @@ Dành cho Claude Code. Đọc hết trước khi viết code.
 
 ## 1. Mục tiêu
 
-Một người làm nhiều dự án (Flutter, web, backend) cùng lúc, giao phần lớn việc code cho các AI agent, và giữ vai project manager. Máy là MacBook chip Apple, 16 GB RAM.
+Một người làm nhiều dự án (Flutter, web, backend) cùng lúc, giao phần lớn việc code cho các AI agent, và giữ vai project manager. Máy và gói AI của mỗi người mỗi khác, nên giới hạn phải tự theo từng máy.
 
 Courtside trả lời ba câu hỏi:
 
@@ -61,7 +61,7 @@ Courtside trả lời ba câu hỏi:
 |---|---|
 | Chỉ dùng Claude Code (`claude agents`) | Nhẹ nhất, nhưng người dùng phải tự điều phối giữa các dự án |
 | **AO + lớp quản lý riêng** | **Đã chọn.** AO lo từng dự án; Courtside lo phần giữa các dự án, luật và giới hạn |
-| Gas Town | Nhiều tính năng, nhưng thiết kế cho quy mô 20–30 agent, quá lớn cho máy 16 GB |
+| Gas Town | Nhiều tính năng, nhưng thiết kế cho quy mô 20–30 agent, quá lớn cho máy cá nhân |
 
 AO là **tùy chọn**. Mọi tính năng của M1–M3 phải chạy được khi máy chỉ có `git`, `gh`, Node và Claude Code.
 
@@ -185,12 +185,13 @@ Lý do dùng commit status: agent mở PR bằng chính tài khoản của bạn
 
 ```yaml
 language: vi            # vi | en
+ai_plan: small          # small | medium | large
 limits:
   active_projects: 2
-  running_tasks: 3      # 1–5
+  running_tasks: auto   # auto hoặc 1–5
   review_queue: 3
-  heavy_jobs: 1
-  min_free_memory_percent: 20   # chốt phụ, xem mục 7
+  heavy_jobs: auto
+  min_free_memory_percent: auto # chốt phụ, xem mục 7
   fouls_before_stop: 2
   stale_hours: 24
 projects:
@@ -206,7 +207,17 @@ ao:
   enabled: false        # M4, thử nghiệm
 ```
 
-Các giới hạn là ước lượng ban đầu cho máy 16 GB, sẽ chỉnh sau khi dùng thật. File sai thì báo đúng dòng và trường bị sai; không tự thay bằng giá trị mặc định.
+`auto` được tính lại mỗi lần chạy từ tổng bộ nhớ và số nhân của máy đang chạy. Ghi số thì số đó được dùng.
+
+| Giới hạn | `auto` |
+|---|---|
+| `running_tasks` | bộ nhớ (GB) / 4 − 1, tối đa 1, 3 hoặc 5 theo `ai_plan` là `small`, `medium` hay `large` |
+| `heavy_jobs` | một việc cho mỗi 16 GB và 4 nhân, ít nhất 1 |
+| `min_free_memory_percent` | khoảng 3 GB, trong khoảng 5–40% |
+
+`ai_plan` do người dùng khai (ví dụ Claude Pro, Max 5x, Max 20x). Không tự dò, vì phải đọc thông tin đăng nhập. Bắt buộc khi `running_tasks: auto`.
+
+Đây là ước lượng ban đầu, sẽ chỉnh sau khi dùng thật. File sai thì báo đúng dòng và trường bị sai; không tự thay bằng giá trị mặc định.
 
 ## 6. CLI
 
@@ -255,10 +266,10 @@ Việc nặng: Gradle, Xcode, `flutter build`, emulator, simulator, test tích h
 | macOS | `sysctl -n kern.memorystatus_vm_pressure_level` bằng 1 **và** `memory_pressure -Q` từ `min_free_memory_percent` trở lên |
 | Linux | `MemAvailable` / `MemTotal` từ `min_free_memory_percent` trở lên |
 
-- Mức áp lực của macOS (1 bình thường, 2 cảnh báo, 4 nguy cấp) là chốt chính. `-Q` tính cả bộ nhớ đang được app dùng là "trống": trên máy này nó báo 36% khi macOS đã ở mức cảnh báo và swap gần 9 GB. Không dùng `os.freemem()`.
+- Mức áp lực của macOS (1 bình thường, 2 cảnh báo, 4 nguy cấp) là chốt chính. `-Q` tính cả bộ nhớ đang được app dùng là "trống": lúc kiểm chứng nó báo 36% khi macOS đã ở mức cảnh báo và swap đang dùng nhiều. Không dùng `os.freemem()`.
 - Phải đủ ở hai lần đo cách nhau 5 giây, để không bật tắt theo dao động ngắn.
 - Không đọc được số nào thì cảnh báo và bỏ qua số đó, không chặn.
-- **Tránh kẹt vô hạn:** máy 16 GB có thể ở mức cảnh báo rất lâu. Khi một việc chờ bộ nhớ quá 5 phút, hoặc vừa thoát mã `75` vì lý do này trong 30 phút gần nhất, UI hiện ở "Cần bạn": "Thiếu bộ nhớ, N việc nặng đang chờ. Đóng bớt ứng dụng." Người dùng có thể chạy với `--ignore-memory`; các file luật cấm agent dùng cờ này. Cờ này không bỏ qua hàng chờ.
+- **Tránh kẹt vô hạn:** máy ít bộ nhớ có thể ở mức cảnh báo rất lâu. Khi một việc chờ bộ nhớ quá 5 phút, hoặc vừa thoát mã `75` vì lý do này trong 30 phút gần nhất, UI hiện ở "Cần bạn": "Thiếu bộ nhớ, N việc nặng đang chờ. Đóng bớt ứng dụng." Người dùng có thể chạy với `--ignore-memory`; các file luật cấm agent dùng cờ này. Cờ này không bỏ qua hàng chờ.
 
 **Kỹ thuật**
 - Khóa nằm ở `~/.courtside/locks/`, tạo bằng thao tác nguyên tử của hệ thống file. macOS không có sẵn lệnh `flock`, nên không dùng nó.

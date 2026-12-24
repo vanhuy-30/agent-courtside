@@ -2,7 +2,7 @@
 
 Manage several projects and a small team of AI coding agents from one place.
 
-Courtside keeps every task as a GitHub issue, works out its real state from pull requests, checks and reviews, and tells you what needs you next. It also makes heavy jobs such as mobile builds take turns, so that three agents do not bring a 16 GB laptop to its knees.
+Courtside keeps every task as a GitHub issue, works out its real state from pull requests, checks and reviews, and tells you what needs you next. It also makes heavy jobs such as mobile builds take turns, so that several agents do not bring your computer to its knees.
 
 - **One board for all projects.** GitHub issues and pull requests are the only source of truth. Nothing is stored twice.
 - **Small, checkable tasks.** A task is Ready only when it has a goal, a scope, a definition of done and commands that prove it.
@@ -40,12 +40,13 @@ This creates `~/.courtside/config.yaml` and the program `~/.courtside/bin/courts
 
    ```yaml
    language: en            # vi | en
+   ai_plan: small          # small | medium | large
    limits:
      active_projects: 2
-     running_tasks: 3
+     running_tasks: auto
      review_queue: 3
-     heavy_jobs: 1
-     min_free_memory_percent: 20
+     heavy_jobs: auto
+     min_free_memory_percent: auto
      fouls_before_stop: 2
      stale_hours: 24
    projects:
@@ -58,6 +59,8 @@ This creates `~/.courtside/config.yaml` and the program `~/.courtside/bin/courts
        priority: 1         # smaller runs first
        active: true
    ```
+
+   Set `ai_plan` to what your AI account allows, for example Claude Pro, Max 5x or Max 20x. Courtside does not look it up, because that would mean reading your AI login. See [Limits](#limits).
 
 2. Run `courtside init shop-app`. It lists the labels and files it will add and asks before doing anything. It never commits.
 3. Commit the new files in `.github/ISSUE_TEMPLATE/` and `.courtside/rules/`.
@@ -116,6 +119,18 @@ It follows your system's light or dark theme and refreshes every minute while th
 |---|---|
 | ![Tasks by status](docs/screenshots/board-desktop-light.png) | ![A blocked task with its question](docs/screenshots/task-desktop-light.png) |
 
+## Limits
+
+`auto` is worked out again on every run from the memory and cores of the machine it runs on, so the same config fits a small laptop and a large workstation. `courtside doctor` shows the numbers in use.
+
+| Limit | `auto` means |
+|---|---|
+| `running_tasks` | One agent for every 4 GB, after 4 GB for everything else, but at most 1, 3 or 5 for a `small`, `medium` or `large` `ai_plan` |
+| `heavy_jobs` | One build for every 16 GB and 4 cores |
+| `min_free_memory_percent` | About 3 GB, as a share of the memory (5–40%) |
+
+These are starting points. Write a number instead of `auto` when you know better. Whatever the limits say, a heavy job starts only when the system reports enough free memory.
+
 ## agent-orchestrator (experimental)
 
 Courtside can read sessions and reviews from [agent-orchestrator](https://github.com/OrchestratorInc/agent-orchestrator) (AO). **This was written from the source code of AO v0.16.2 and tested with a stand-in. It has never run against the real AO.** It is off by default, and everything else works without AO.
@@ -132,10 +147,19 @@ ao:
 
 ## Safety
 
+What Courtside reads on your computer:
+
+- its own folder `~/.courtside`, and whether the project folders in your config exist (`init` also adds its files there);
+- total and free memory, the number of cores, and whether the processes in its own queue are still alive.
+
+It does not read your source code, your AI account, or any password or token, and it has no telemetry. It talks to GitHub through `gh`, and to nothing else unless you turn on agent-orchestrator.
+
+
 - Courtside writes only to repositories in your config, and it uses your `gh` login. It never reads or stores a token.
 - Issue text becomes instructions for agents, so a task by someone outside the project cannot become Ready.
 - Nothing ever merges for you.
 - The board listens on `127.0.0.1` only. Changes need a random token that is new on every start, so other websites cannot make them.
+- Other accounts on the same computer can open the board while it runs, because `127.0.0.1` is shared. Do not run it on a computer you share with people you do not trust.
 - Text from issues is shown as text. HTML in it is never run.
 
 ## Development

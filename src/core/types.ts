@@ -133,6 +133,9 @@ export interface Task {
   dependsOn: string[];
 }
 
+/** How much the AI account allows. The user declares it: reading it would need their login. */
+export type AiPlan = "small" | "medium" | "large";
+
 export interface Limits {
   active_projects: number;
   running_tasks: number;

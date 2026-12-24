@@ -1,5 +1,6 @@
 import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Node, type YAMLMap } from "yaml";
-import type { Config, Limits, Message, Project } from "./types.ts";
+import { AI_PLANS, autoLimits, type AutoLimit, type Machine } from "./limits.ts";
+import type { AiPlan, Config, Limits, Message, Project } from "./types.ts";
 
 export interface ConfigProblem extends Message {
   line: number;
@@ -17,10 +18,11 @@ const LIMITS: Record<keyof Limits, [min: number, max: number]> = {
   fouls_before_stop: [1, 20],
   stale_hours: [1, 10_000],
 };
+const AUTO: ReadonlySet<string> = new Set<AutoLimit>(["running_tasks", "heavy_jobs", "min_free_memory_percent"]);
 export const STACKS = ["flutter", "web", "backend", "other"] as const;
 
-/** Validates the config text. Wrong or missing values are reported, never replaced. */
-export function parseConfig(text: string): ConfigResult {
+/** Validates the config text. Wrong or missing values are reported, never replaced. `auto` follows the machine. */
+export function parseConfig(text: string, machine: Machine): ConfigResult {
   const lines = new LineCounter();
   const doc = parseDocument(text, { lineCounter: lines, uniqueKeys: true });
   const problems: ConfigProblem[] = [];
@@ -65,8 +67,11 @@ export function parseConfig(text: string): ConfigResult {
   const matching = (re: RegExp) => (v: unknown): v is string => typeof v === "string" && re.test(v);
   const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
 
-  checkKeys(root, "", ["language", "limits", "projects", "ao"]);
+  checkKeys(root, "", ["language", "ai_plan", "limits", "projects", "ao"]);
   const language = read(root, "", "language", "vi | en", oneOf(["vi", "en"] as const));
+
+  const readPlan = (): AiPlan | undefined => read(root, "", "ai_plan", AI_PLANS.join(" | "), oneOf(AI_PLANS));
+  const plan = child(root, "ai_plan") ? readPlan() : undefined;
 
   const limits: Partial<Limits> = {};
   const limitsNode = child(root, "limits");
@@ -75,8 +80,14 @@ export function parseConfig(text: string): ConfigResult {
   else {
     checkKeys(limitsNode.value, "limits", Object.keys(LIMITS));
     for (const [key, [min, max]] of Object.entries(LIMITS) as [keyof Limits, [number, number]][]) {
-      const value = read(limitsNode.value, "limits", key, `${min}–${max}`, integer(min, max));
-      if (value !== undefined) limits[key] = value;
+      const isLimit = integer(min, max);
+      const canBeAuto = AUTO.has(key);
+      const value = read(limitsNode.value, "limits", key, `${min}–${max}${canBeAuto ? " | auto" : ""}`, (v): v is number | "auto" => isLimit(v) || (canBeAuto && v === "auto"));
+      if (value === "auto") {
+        // Only the number of tasks depends on the plan, so only then does it have to be there.
+        if (key === "running_tasks" && !child(root, "ai_plan")) readPlan();
+        limits[key] = autoLimits(machine, plan ?? "small")[key as AutoLimit];
+      } else if (value !== undefined) limits[key] = value;
     }
   }
 
@@ -127,12 +138,13 @@ export function parseConfig(text: string): ConfigResult {
 
 export const SAMPLE_CONFIG = `# Courtside config. Docs: https://github.com/vanhuy-30/agent-courtside
 language: vi            # vi | en
-limits:
+ai_plan: small          # small | medium | large. What your AI account allows, for example Claude Pro, Max 5x, Max 20x
+limits:                 # auto follows this machine (and ai_plan). A number always wins.
   active_projects: 2
-  running_tasks: 3      # 1-5
+  running_tasks: auto   # 1-5
   review_queue: 3
-  heavy_jobs: 1
-  min_free_memory_percent: 20
+  heavy_jobs: auto
+  min_free_memory_percent: auto
   fouls_before_stop: 2
   stale_hours: 24
 projects: []

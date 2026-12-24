@@ -1,7 +1,7 @@
 # M0: Kết quả kiểm chứng
 
 - **Ngày chạy:** 2026-12-24
-- **Máy:** chip Apple, 16 GB RAM, macOS 27.3.1
+- **Máy:** một máy macOS. Số đo bộ nhớ chỉ là ví dụ, không phải ngưỡng cho máy khác
 - **Công cụ:** Node 22.15.0, git 2.54.0, gh 2.98.0, Claude Code 2.1.355 (bản đi kèm app desktop)
 - **Dữ liệu GitHub:** chỉ đọc, từ các repo public lớn. Không tạo issue, PR hay nhãn nào.
 - **AO:** chưa cài. Câu 3–6 được trả lời bằng cách đọc mã nguồn bản `v0.16.2`, chưa chạy thử.
@@ -113,7 +113,7 @@ sysctl -n vm.swapusage
 `memory_pressure -Q` in hai dòng, mã thoát 0:
 
 ```
-The system has 17179869184 (1048576 pages with a page size of 16384).
+The system has <tổng bộ nhớ> (<số trang> pages with a page size of 16384).
 System-wide memory free percentage: 36%
 ```
 
@@ -121,14 +121,14 @@ System-wide memory free percentage: 36%
 |---|---|---|
 | `memory_pressure -Q` | 36% | 47–48% |
 | `kern.memorystatus_vm_pressure_level` | **2 (cảnh báo)** | 1 (bình thường) |
-| Swap đang dùng | 8,7 GB | 9,5 GB |
-| Activity Monitor, Memory Used | không chụp | 13,24 / 16 GB, tức còn 17% |
-| Tính từ `vm_stat` (app + wired + nén) | 12,9 GB, còn 20% | 12,5–12,7 GB, còn 21–22% |
+| Swap đang dùng | cao | cao |
+| Activity Monitor, Memory Used | không chụp | còn 17% |
+| Tính từ `vm_stat` (app + wired + nén) | còn 20% | còn 21–22% |
 | `os.freemem()` | 3,4% | không đo |
 
 Kết luận:
 - **Không khớp Activity Monitor**, lệch khoảng 30 điểm phần trăm. Con số của `-Q` khớp với (free + active + inactive + speculative) / tổng: 35,5% so với 36%, và 45,5–47,4% so với 47–48%. Nó tính cả bộ nhớ **đang được app dùng** là "trống", chỉ trừ phần wired và phần nén.
-- **Ngưỡng 20% dựa trên `-Q` quá lỏng.** Khi macOS đã báo mức cảnh báo và swap gần 9 GB, `-Q` vẫn là 36%, nên Courtside sẽ cho build chạy.
+- **Ngưỡng 20% dựa trên `-Q` quá lỏng.** Khi macOS đã báo mức cảnh báo và swap đang dùng nhiều, `-Q` vẫn là 36%, nên Courtside sẽ cho build chạy.
 - `os.freemem()` quá thấp để dùng, đúng như spec nói.
 - `sysctl -n kern.memorystatus_level` trả cùng số với `-Q` (36 và 36 trong một lần đo).
 

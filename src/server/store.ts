@@ -202,6 +202,8 @@ export class Store {
   }
 
   private async boardState(config: Config): Promise<BoardState> {
+    // Wait first. A refresh may end meanwhile, and everything below must describe one moment.
+    const memory = await this.readMemory(config.limits.min_free_memory_percent);
     const now = new Date();
     const results = config.projects.map((project) => ({ project, ...this.of(project.id) }));
     const tasks = results.flatMap((r) => r.tasks);
@@ -211,7 +213,6 @@ export class Store {
 
     const agents = agentsOf(this.sessions, tasks);
     const heavy = heavyStatus(config.limits.heavy_jobs);
-    const memory = await this.readMemory(config.limits.min_free_memory_percent);
     return {
       kind: "board",
       language: config.language,

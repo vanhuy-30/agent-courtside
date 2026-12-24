@@ -20,17 +20,18 @@ projects:
     priority: 1
     active: true
 `;
+const machine = { memoryGb: 32, cores: 10 };
 const problems = (text: string) => {
-  const result = parseConfig(text);
+  const result = parseConfig(text, machine);
   return result.ok ? [] : result.problems.map((p) => [p.code, p.field, p.line]);
 };
 
 describe("config", () => {
   it("reads a correct file, with AO off by default", () => {
-    expect(parseConfig(good)).toMatchObject({ ok: true, config: { language: "vi", projects: [{ id: "shop-app", priority: 1 }], ao: { enabled: false } } });
-    expect(parseConfig(`${good}ao:\n  enabled: true\n`)).toMatchObject({ ok: true, config: { ao: { enabled: true } } });
+    expect(parseConfig(good, machine)).toMatchObject({ ok: true, config: { language: "vi", projects: [{ id: "shop-app", priority: 1 }], ao: { enabled: false } } });
+    expect(parseConfig(`${good}ao:\n  enabled: true\n`, machine)).toMatchObject({ ok: true, config: { ao: { enabled: true } } });
   });
-  it("accepts the sample that setup writes", () => expect(parseConfig(SAMPLE_CONFIG).ok).toBe(true));
+  it("accepts the sample that setup writes", () => expect(parseConfig(SAMPLE_CONFIG, machine).ok).toBe(true));
   it.each([
     ["running_tasks: 3", "running_tasks: 9", ["config.invalid", "limits.running_tasks", 4]],
     ["running_tasks: 3", "running_tasks: three", ["config.invalid", "limits.running_tasks", 4]],

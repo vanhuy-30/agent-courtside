@@ -2,7 +2,7 @@ import { exec } from "../adapters/exec.ts";
 import { toMessage } from "../adapters/errors.ts";
 import { whoAmI } from "../adapters/gh.ts";
 import { missingLabels, repoAccess } from "../adapters/github.ts";
-import { binDir, configPath, expandHome, isDirectory, loadConfig } from "../adapters/home.ts";
+import { binDir, configPath, expandHome, isDirectory, loadConfig, thisMachine } from "../adapters/home.ts";
 import type { Config, Message } from "../core/types.ts";
 import { installedIsCurrent } from "./setup.ts";
 import { print, printJson, say, sayMessage } from "./say.ts";
@@ -53,6 +53,9 @@ export async function doctor(json: boolean): Promise<number> {
   try {
     const config = loadConfig();
     checks.push({ level: "ok", message: { code: "cli.doctor.config", params: { path: configPath() } } });
+    const { running_tasks: running, heavy_jobs: heavy, min_free_memory_percent: free } = config.limits;
+    const { memoryGb, cores } = thisMachine();
+    checks.push({ level: "ok", message: { code: "cli.doctor.limits", params: { running, heavy, free, memory: Math.round(memoryGb), cores } } });
     if (loggedIn) checks.push(...(await Promise.all(config.projects.map(checkRepo))).flat());
   } catch (error) {
     const reasons = error instanceof CourtsideError ? error.reasons : [];
