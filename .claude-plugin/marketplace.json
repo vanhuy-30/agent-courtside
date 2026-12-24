@@ -1,0 +1,12 @@
+{
+  "name": "agent-courtside",
+  "description": "Courtside: manage multiple projects and tasks with a small team of AI coding agents.",
+  "owner": { "name": "vanhuy-30" },
+  "plugins": [
+    {
+      "name": "courtside",
+      "source": "./plugin",
+      "description": "Plan tasks as GitHub issues, see every project on one board, and run heavy jobs one at a time."
+    }
+  ]
+}

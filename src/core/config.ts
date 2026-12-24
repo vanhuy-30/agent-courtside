@@ -17,7 +17,7 @@ const LIMITS: Record<keyof Limits, [min: number, max: number]> = {
   fouls_before_stop: [1, 20],
   stale_hours: [1, 10_000],
 };
-const STACKS = ["flutter", "web", "backend", "other"] as const;
+export const STACKS = ["flutter", "web", "backend", "other"] as const;
 
 /** Validates the config text. Wrong or missing values are reported, never replaced. */
 export function parseConfig(text: string): ConfigResult {

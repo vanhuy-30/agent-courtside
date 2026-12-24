@@ -24,17 +24,17 @@ export interface Board {
 
 const toTask = (issue: RawIssue, project: Project, config: Config): Task | null => buildTask(issue, project.id, config.limits.fouls_before_stop);
 
-export async function loadProject(project: Project, config: Config, now: Date): Promise<Task[]> {
-  const issues = await github.fetchRepo(project.repo, closedSince(now));
+export async function loadProject(project: Project, config: Config, closedFrom: Date): Promise<Task[]> {
+  const issues = await github.fetchRepo(project.repo, closedFrom);
   return issues.map((i) => toTask(i, project, config)).filter((t): t is Task => t !== null);
 }
 
 /** Loads every project at once. A repo that fails is reported and does not affect the others. */
-export async function loadBoard(config: Config, projects: readonly Project[] = config.projects, now = new Date()): Promise<Board> {
+export async function loadBoard(config: Config, projects: readonly Project[] = config.projects, closedFrom = closedSince(new Date())): Promise<Board> {
   const results = await Promise.all(
     projects.map(async (project): Promise<Board> => {
       try {
-        return { tasks: await loadProject(project, config, now), errors: [] };
+        return { tasks: await loadProject(project, config, closedFrom), errors: [] };
       } catch (error) {
         return { tasks: [], errors: [{ projectId: project.id, repo: project.repo, error: toMessage(error) }] };
       }

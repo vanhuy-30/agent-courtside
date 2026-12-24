@@ -9,7 +9,7 @@ import { plain, print, printError, printJson, say, sayDuration, sayMessage } fro
 
 const ORDER: readonly TaskStatus[] = ["blocked", "review", "doing", "ready", "backlog", "done"];
 const list = (messages: readonly Message[]): void => messages.forEach((m) => print(`  - ${sayMessage(m)}`));
-const withText = (messages: readonly Message[]) => messages.map((m) => ({ code: m.code, params: m.params ?? {}, message: sayMessage(m) }));
+export const withText = (messages: readonly Message[]) => messages.map((m) => ({ code: m.code, params: m.params ?? {}, message: sayMessage(m) }));
 
 export function printBoardErrors(board: Board): void {
   for (const e of board.errors) printError(`! ${say("cli.tasks.failed", { repo: e.repo, error: sayMessage(e.error) })}`);

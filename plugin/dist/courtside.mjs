@@ -7579,6 +7579,11 @@ function wholeNumber(value, name, max = Number.MAX_SAFE_INTEGER) {
   if (!/^\d+$/.test(value) || Number(value) > max) throw usage(name);
   return Number(value);
 }
+function timeSpan(value, name) {
+  const m = /^(\d+)([mhd])$/.exec(value);
+  if (!m) throw usage(`${name} 24h`);
+  return Number(m[1]) * { m: 6e4, h: 36e5, d: 864e5 }[m[2]];
+}
 
 // src/adapters/exec.ts
 import { execFile } from "node:child_process";
@@ -8067,11 +8072,18 @@ var en_default = {
   "next.blocked": "Blocked: {reason}",
   "next.blocked_no_reason": "Blocked without a reason",
   "next.fouls": "{count} fouls, stop and take a look",
+  "need.kind.memory": "Memory",
+  "need.kind.blocked": "Blocked",
+  "need.kind.agent_input": "Agent waiting",
+  "need.kind.merge": "Ready to merge",
+  "need.kind.fouls": "Foul limit",
+  "need.kind.review": "Needs review",
+  "need.kind.stale": "Standing still",
   "need.memory": "Low memory, {count} heavy jobs waiting. Close some apps.",
   "need.blocked": "{reason}",
   "need.blocked_no_reason": "No reason given. Open the task to look.",
   "need.agent_input": "An agent is waiting for an answer: {title}",
-  "need.merge": "CI and review are fine. {title}",
+  "need.merge": "Review passed. {title}",
   "need.fouls": "{title}",
   "need.review": "{title}",
   "need.stale": "{title}",
@@ -8140,6 +8152,14 @@ var en_default = {
   "cli.init.need_yes": "--yes is needed outside a terminal",
   "cli.init.done": "Done. The new files are not committed.",
   "cli.init.ao": "If you use agent-orchestrator, merge the rule files into the main branch, then run:",
+  "cli.help.standup": "Summarise every project",
+  "cli.standup.needs": "Needs you",
+  "cli.standup.running": "Running",
+  "cli.standup.done": "Done since {since}",
+  "cli.standup.idle": "Idle projects",
+  "cli.standup.none": "none",
+  "cli.standup.no_activity": "no activity yet",
+  "cli.standup.last_activity": "last active {time} ago",
   "cli.tasks.none": "No tasks yet. Create some with /courtside:plan in Claude Code.",
   "cli.tasks.failed": "Could not read {repo}: {error}",
   "cli.fouls": "{count} fouls",
@@ -8216,11 +8236,18 @@ var vi_default = {
   "next.blocked": "Blocked: {reason}",
   "next.blocked_no_reason": "Blocked, không ghi lý do",
   "next.fouls": "{count} lỗi, nên dừng để xem",
+  "need.kind.memory": "Bộ nhớ",
+  "need.kind.blocked": "Blocked",
+  "need.kind.agent_input": "Agent chờ",
+  "need.kind.merge": "Chờ merge",
+  "need.kind.fouls": "Đủ số lỗi",
+  "need.kind.review": "Chờ review",
+  "need.kind.stale": "Đứng yên",
   "need.memory": "Thiếu bộ nhớ, {count} việc nặng đang chờ. Đóng bớt ứng dụng.",
   "need.blocked": "{reason}",
   "need.blocked_no_reason": "Không ghi lý do. Mở task để xem.",
   "need.agent_input": "Agent đang chờ câu trả lời: {title}",
-  "need.merge": "CI và review đều ổn. {title}",
+  "need.merge": "Review đạt. {title}",
   "need.fouls": "{title}",
   "need.review": "{title}",
   "need.stale": "{title}",
@@ -8289,6 +8316,14 @@ var vi_default = {
   "cli.init.need_yes": "cần --yes khi không chạy trong terminal",
   "cli.init.done": "Xong. Các file mới chưa được commit.",
   "cli.init.ao": "Nếu dùng agent-orchestrator, merge các file luật vào nhánh chính rồi chạy:",
+  "cli.help.standup": "Tóm tắt mọi dự án",
+  "cli.standup.needs": "Cần bạn",
+  "cli.standup.running": "Đang chạy",
+  "cli.standup.done": "Xong từ {since}",
+  "cli.standup.idle": "Dự án đứng yên",
+  "cli.standup.none": "không có",
+  "cli.standup.no_activity": "chưa có hoạt động",
+  "cli.standup.last_activity": "hoạt động gần nhất {time} trước",
   "cli.tasks.none": "Chưa có task nào. Tạo bằng /courtside:plan trong Claude Code.",
   "cli.tasks.failed": "Không đọc được {repo}: {error}",
   "cli.fouls": "{count} lỗi",
@@ -8502,6 +8537,54 @@ function weekStart(now) {
 function closedSince(now) {
   return new Date(Math.min(weekStart(now).getTime(), now.getTime() - 7 * 864e5));
 }
+var doneSince = (tasks2, from) => tasks2.filter((t) => t.status === "done" && Date.parse(t.since) >= from.getTime());
+var isStale = (task2, staleHours, now) => task2.running && now.getTime() - Date.parse(task2.since) > staleHours * 36e5;
+function needsOf(tasks2, limits, now, extra) {
+  const oldest = [...tasks2].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
+  const seen = /* @__PURE__ */ new Set();
+  const pick = (kind, action, match, detail) => oldest.flatMap((t) => {
+    if (seen.has(t.ref) || !match(t)) return [];
+    seen.add(t.ref);
+    return [{ kind, ref: t.ref, detail: detail(t), action }];
+  });
+  const memory = extra.memoryWaiting > 0 ? [{ kind: "memory", ref: null, detail: { code: "need.memory", params: { count: extra.memoryWaiting } }, action: "none" }] : [];
+  return [
+    ...memory,
+    ...pick("blocked", "reply", (t) => t.status === "blocked", (t) => t.blockedReason ? { code: "need.blocked", params: { reason: t.blockedReason } } : { code: "need.blocked_no_reason" }),
+    ...pick("agent_input", "open_task", (t) => t.status !== "done" && extra.agentInput.includes(t.ref), (t) => ({ code: "need.agent_input", params: { title: t.title } })),
+    ...pick("merge", "open_pr", (t) => t.zone === "rim", (t) => ({ code: "need.merge", params: { title: t.title } })),
+    ...pick("fouls", "open_checks", (t) => t.status === "review" && Boolean(t.pr?.fouledOut), (t) => ({ code: "need.fouls", params: { title: t.title, count: t.pr?.fouls ?? 0 } })),
+    ...pick("review", "open_pr", (t) => t.zone === "paint", (t) => ({ code: "need.review", params: { title: t.title } })),
+    ...pick("stale", "open_task", (t) => isStale(t, limits.stale_hours, now), (t) => ({ code: "need.stale", params: { title: t.title } }))
+  ];
+}
+function projectSummaries(tasks2, projects, now) {
+  return projects.map(({ path: _path, ...project }) => {
+    const own = tasks2.filter((t) => t.projectId === project.id);
+    const counts = { backlog: 0, ready: 0, doing: 0, review: 0, blocked: 0, done: 0 };
+    for (const t of own) counts[t.status] += 1;
+    const activity = own.map((t) => Math.max(Date.parse(t.updatedAt), Date.parse(t.since)));
+    return {
+      ...project,
+      counts,
+      running: own.filter((t) => t.running).length,
+      awaitingReview: own.filter((t) => t.awaitingReview).length,
+      doneThisWeek: doneSince(own, weekStart(now)).length,
+      lastActivity: activity.length ? new Date(Math.max(...activity)).toISOString() : null
+    };
+  });
+}
+function standupOf(tasks2, needs, projects, from) {
+  const find = (ref) => tasks2.find((t) => t.ref === ref);
+  const needed = new Set(needs.map((n) => n.ref));
+  return {
+    since: from.toISOString(),
+    needs: needs.map((n) => ({ ...n, title: find(n.ref)?.title ?? null, url: find(n.ref)?.url ?? null })),
+    running: tasks2.filter((t) => t.running && !needed.has(t.ref)).map(({ ref, title, status, since: since2, url }) => ({ ref, title, status, since: since2, url })),
+    done: doneSince(tasks2, from).map(({ ref, title, closedAt, url }) => ({ ref, title, closedAt, url })),
+    idleProjects: projects.filter((p) => p.active && p.running === 0 && (p.lastActivity === null || Date.parse(p.lastActivity) < from.getTime())).map(({ id, name, lastActivity }) => ({ id, name, lastActivity }))
+  };
+}
 
 // src/core/task.ts
 var newest = (items, at) => items.reduce((a, b) => a === void 0 || Date.parse(at(b)) >= Date.parse(at(a)) ? b : a, void 0);
@@ -8704,15 +8787,15 @@ async function exclusively(dir, name, work) {
 
 // src/adapters/service.ts
 var toTask = (issue, project, config) => buildTask(issue, project.id, config.limits.fouls_before_stop);
-async function loadProject(project, config, now) {
-  const issues = await fetchRepo(project.repo, closedSince(now));
+async function loadProject(project, config, closedFrom) {
+  const issues = await fetchRepo(project.repo, closedFrom);
   return issues.map((i) => toTask(i, project, config)).filter((t) => t !== null);
 }
-async function loadBoard(config, projects = config.projects, now = /* @__PURE__ */ new Date()) {
+async function loadBoard(config, projects = config.projects, closedFrom = closedSince(/* @__PURE__ */ new Date())) {
   const results = await Promise.all(
     projects.map(async (project) => {
       try {
-        return { tasks: await loadProject(project, config, now), errors: [] };
+        return { tasks: await loadProject(project, config, closedFrom), errors: [] };
       } catch (error) {
         return { tasks: [], errors: [{ projectId: project.id, repo: project.repo, error: toMessage(error) }] };
       }
@@ -8928,6 +9011,10 @@ function removeTimeout(file) {
     unlinkSync2(join5(timeoutsDir(), file));
   } catch {
   }
+}
+function memoryStarved(status) {
+  const waiting = status.waiting.filter((t) => t.reason === "memory" && Date.now() - Date.parse(t.stateSince) > MEMORY_COMPLAIN_MS);
+  return waiting.length + memoryTimeouts().length;
 }
 var sleep2 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitForTurn(queue, ticket, options) {
@@ -9180,6 +9267,36 @@ function locks(config, args) {
   return EXIT.ok;
 }
 
+// src/cli/standup.ts
+var elapsed = (from) => sayDuration(Date.now() - Date.parse(from));
+function section(title, lines) {
+  print(`${title}: ${lines.length === 0 ? say("cli.standup.none") : ""}`.trimEnd());
+  for (const line of lines) print(`  ${plain(line)}`);
+}
+function show(standup2) {
+  section(say("cli.standup.needs"), standup2.needs.map((n) => [say(`need.kind.${n.kind}`), n.ref, sayMessage(n.detail)].filter(Boolean).join(" · ")));
+  section(say("cli.standup.running"), standup2.running.map((t) => `${t.ref} · ${t.title} · ${say(`status.${t.status}`)} ${elapsed(t.since)}`));
+  section(say("cli.standup.done", { since: new Date(standup2.since).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) }), standup2.done.map((t) => `${t.ref} · ${t.title}`));
+  section(say("cli.standup.idle"), standup2.idleProjects.map((p) => `${p.name} · ${p.lastActivity ? say("cli.standup.last_activity", { time: elapsed(p.lastActivity) }) : say("cli.standup.no_activity")}`));
+}
+async function standup(config, args) {
+  const { values } = parse(args, { since: { type: "string" }, json: { type: "boolean" } }, { names: [] });
+  const now = /* @__PURE__ */ new Date();
+  const from = new Date(now.getTime() - timeSpan(values.since ?? "24h", "--since"));
+  const board = await loadBoard(config, config.projects, new Date(Math.min(from.getTime(), closedSince(now).getTime())));
+  const memoryWaiting = memoryStarved(heavyStatus(config.limits.heavy_jobs));
+  const needs = needsOf(board.tasks, config.limits, now, { memoryWaiting, agentInput: [] });
+  const readable = config.projects.filter((p) => !board.errors.some((e) => e.projectId === p.id));
+  const result = standupOf(board.tasks, needs, projectSummaries(board.tasks, readable, now), from);
+  if (values.json) {
+    printJson({ ...result, needs: result.needs.map((n) => ({ ...n, detail: withText([n.detail])[0] })), errors: board.errors.map((e) => ({ ...e, error: withText([e.error])[0] })) });
+  } else {
+    show(result);
+    printBoardErrors(board);
+  }
+  return board.errors.length > 0 ? EXIT.error : EXIT.ok;
+}
+
 // src/cli/main.ts
 var COMMANDS = [
   ["setup", "setup"],
@@ -9191,7 +9308,8 @@ var COMMANDS = [
   ["move", "task move <ref> backlog|ready|doing|blocked [--reason <text>] [--force]"],
   ["review", "task review <ref> pass|changes --note <text>"],
   ["run", "run [--wait <s>] [--ignore-memory] -- <command>"],
-  ["locks", "locks [--json]"]
+  ["locks", "locks [--json]"],
+  ["standup", "standup [--since 24h] [--json]"]
 ];
 function help() {
   print(say("cli.help", { version: "0.1.0" }));
@@ -9234,6 +9352,8 @@ async function dispatch(args) {
       return run(loadConfig(), rest2);
     case "locks":
       return locks(loadConfig(), rest2);
+    case "standup":
+      return standup(loadConfig(), rest2);
     default:
       throw usage(command);
   }
