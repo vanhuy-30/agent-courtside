@@ -4,6 +4,8 @@
 - **Hình mẫu UI:** `docs/mockup.html` (dữ liệu giả, mở bằng trình duyệt)
 - **Tham khảo:** `docs/findings.md`, kết quả kiểm chứng M0. Spec này đã gồm mọi kết luận cần dùng; hai bên khác nhau thì theo spec.
 
+> **v0.2** thêm theo dõi phiên và gói review, và đổi mục "Không làm" về phiên: xem [spec v0.2](v0.2/SPEC.md). Hai bên khác nhau thì theo v0.2.
+
 ## 0. Cách làm việc
 
 Dành cho Claude Code. Đọc hết trước khi viết code.
@@ -154,7 +156,7 @@ Người dùng thấy gì khác sau khi xong. 1–3 câu.
 ```
 
 **Điều kiện Ready.** Lệnh chuyển sang Ready phải từ chối và nêu rõ phần thiếu nếu:
-- thiếu hoặc rỗng một trong: `Goal`, `Files in scope`, `Done when`, `Verify with`;
+- thiếu hoặc rỗng một trong: `Goal`, `Files in scope`, `Done when`, `Verify with`. Từ v0.2, cỡ S chỉ cần `Goal` ([v0.2, mục 5.2](v0.2/SPEC.md));
 - cỡ là `cs:l` hoặc chưa có cỡ (việc lớn phải chia nhỏ);
 - người tạo issue không phải `OWNER`, `MEMBER` hoặc `COLLABORATOR`. Với repo public, nội dung issue sẽ trở thành lệnh cho agent, nên không nhận từ người lạ.
 
@@ -325,6 +327,8 @@ Là hàm thuần, cùng dữ liệu vào thì cùng kết quả, không gọi AI
 Sắp xếp: ưu tiên task → ưu tiên dự án → cỡ nhỏ trước → issue cũ trước. Mỗi task bị loại phải kèm lý do đọc được.
 
 ## 10. Giao diện
+
+> Từ v0.2, trang đầu không còn sân 2D. Khu phố 3D và danh sách "Đang làm" thay cho nó, xem [spec v0.2, mục 8](v0.2/SPEC.md#8-giao-diện-khu-phố-quanh-sân-bóng). Phần còn lại của mục này vẫn đúng.
 
 ### 10.1 Nguyên tắc
 
