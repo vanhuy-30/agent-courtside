@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { closedSince, countsOf, needsOf, projectSummaries, standupOf, weekStart } from "../../src/core/summary.ts";
+import type { SessionInfo } from "../../src/core/sessions.ts";
 import type { RawContext, RawIssue, Task } from "../../src/core/types.ts";
 import { at, check, commit, limits, projects, rawPr, reviewStatus, task } from "./raw.ts";
 
 const pr = (...contexts: RawContext[]) => ({ prs: [rawPr({ commits: [commit("a1", contexts)] })] });
 const make = (number: number, status: string, overrides: Partial<RawIssue> = {}): Task => task({ number, labels: [`cs:${status}`, "cs:s"], ...overrides });
-const none = { memoryWaiting: 0, agentInput: [] };
+const none = { memoryWaiting: 0, agentInput: [], sessions: [] };
+const session = (key: string, overrides: Partial<SessionInfo>): SessionInfo => ({ key, name: "Sửa giỏ hàng", projectId: "shop-app", folder: "shop-app", status: "idle", waitingFor: null, problem: null, since: null, startedAt: null, branch: null, taskRef: null, command: null, ...overrides });
 
 describe("weeks", () => {
   it("start on Monday, local time", () => {
@@ -43,7 +45,7 @@ describe("needs you", () => {
     make(8, "ready"),
   ];
   it("keeps the order and gives each line one action", () => {
-    const needs = needsOf(tasks, limits, now, { memoryWaiting: 2, agentInput: ["acme/shop-app#7"] });
+    const needs = needsOf(tasks, limits, now, { ...none, memoryWaiting: 2, agentInput: ["acme/shop-app#7"] });
     expect(needs.map((n) => [n.kind, n.ref?.split("#")[1] ?? null, n.action])).toEqual([
       ["memory", null, "none"],
       ["blocked", "6", "reply"],
@@ -52,6 +54,17 @@ describe("needs you", () => {
       ["fouls", "4", "open_checks"],
       ["review", "2", "open_pr"],
       ["stale", "1", "open_task"],
+    ]);
+  });
+  it("starts with sessions that cannot go on without the person", () => {
+    const sessions = [session("a", { status: "waiting", waitingFor: "permission" }), session("b", { status: "stopped", problem: "rate_limit", name: null }), session("c", { status: "failed" }), session("d", { status: "lost" }), session("e", { status: "busy" }), session("f", {})];
+    const needs = needsOf(tasks, limits, now, { ...none, sessions });
+    expect(needs.slice(0, 5).map((n) => [n.kind, n.session, n.detail])).toEqual([
+      ["session_waiting", "a", { code: "need.session.permission", params: { name: "Sửa giỏ hàng" } }],
+      ["session_stopped", "b", { code: "need.session.rate_limit", params: { name: "shop-app" } }],
+      ["session_stopped", "c", { code: "need.session.failed", params: { name: "Sửa giỏ hàng" } }],
+      ["session_lost", "d", { code: "need.session.lost", params: { name: "Sửa giỏ hàng" } }],
+      ["blocked", null, expect.anything()],
     ]);
   });
   it("lists a task once, under its first reason", () => {

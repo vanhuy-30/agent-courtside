@@ -12,7 +12,7 @@ export const commit = (oid: string, contexts: RawContext[] = [], committedAt = a
 
 export function rawPr(overrides: Partial<RawPr> = {}): RawPr {
   const commits = overrides.commits ?? [commit("a1")];
-  return { id: "pr", repo: "acme/shop-app", number: 100, title: "PR", url: "https://github.com/acme/shop-app/pull/100", state: "OPEN", isDraft: false, baseRef: "main", headRef: "work", headOid: commits.at(-1)?.oid ?? "a1", defaultBranch: "main", createdAt: T0, readyAt: null, reviews: [], ...overrides, commits };
+  return { id: "pr", repo: "acme/shop-app", number: 100, title: "PR", url: "https://github.com/acme/shop-app/pull/100", state: "OPEN", isDraft: false, baseRef: "main", headRef: "work", headOid: commits.at(-1)?.oid ?? "a1", defaultBranch: "main", createdAt: T0, readyAt: null, reviews: [], body: "", author: "ann", updatedAt: T0, additions: 0, deletions: 0, changedFiles: 0, files: [], ...overrides, commits };
 }
 
 export function rawIssue(overrides: Partial<RawIssue> = {}): RawIssue {

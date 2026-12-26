@@ -1,58 +1,12 @@
-import { request, type IncomingHttpHeaders } from "node:http";
 import { connect } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
-import type { ApiFailure, BoardState, SetupState } from "../../src/core/api.ts";
-import { writeFileSync } from "node:fs";
+import { allowed, codeOf, loaded, open, running, token, type Answer } from "./server.ts";
+import { describe, expect, it } from "vitest";
+import type { BoardState, SessionNews, SetupState } from "../../src/core/api.ts";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { start, until, wait } from "../cli/program.ts";
-import { ago, createWorld, sha, type World, type WorldOptions } from "../fixtures/world.ts";
+import { ago, sessionId, sha } from "../fixtures/world.ts";
 
-/** The real program with the fake `gh`. The token comes from the page, as in a browser. */
-interface Answer {
-  status: number;
-  headers: IncomingHttpHeaders;
-  text: string;
-}
-interface Server {
-  world: World;
-  port: number;
-  send: (method: string, path: string, headers?: Record<string, string>, body?: unknown) => Promise<Answer>;
-  state: () => Promise<BoardState>;
-}
-const running: (() => void)[] = [];
-afterEach(() => running.splice(0).forEach((stop) => stop()));
-
-async function open(options: WorldOptions = {}): Promise<Server> {
-  const world = createWorld(options);
-  const { child, done } = start(world, ["ui", "--no-open", "--port", "0"]);
-  running.push(() => child.kill("SIGTERM"));
-  const port = await new Promise<number>((resolve, reject) => {
-    child.stdout?.on("data", (d: Buffer) => {
-      const found = /127\.0\.0\.1:(\d+)/.exec(d.toString());
-      if (found) resolve(Number(found[1]));
-    });
-    void done.then((r) => reject(new Error(r.err)));
-  });
-  const send: Server["send"] = (method, path, headers = {}, body) =>
-    new Promise((resolve, reject) => {
-      const req = request({ host: "127.0.0.1", port, method, path, headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers } }, (res) => {
-        let text = "";
-        res.on("data", (d: Buffer) => (text += d.toString()));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, text }));
-      });
-      req.on("error", reject);
-      req.end(body === undefined ? undefined : JSON.stringify(body));
-    });
-  const state = async () => JSON.parse((await send("GET", "/api/state")).text) as BoardState;
-  return { world, port, send, state };
-}
-const codeOf = (answer: Answer): string => (JSON.parse(answer.text) as ApiFailure).error.detail.code;
-const loaded = (server: Server) => until(async () => {
-    const state = await server.state();
-    return state.updatedAt !== null && !state.refreshing;
-  }, "the board");
-const token = async (server: Server): Promise<string> => /content="([\w-]{40,})"/.exec((await server.send("GET", "/")).text)?.[1] ?? "";
-const allowed = async (server: Server): Promise<Record<string, string>> => ({ Origin: `http://127.0.0.1:${server.port}`, "x-courtside-token": await token(server) });
 const MOVE = "/api/tasks/acme/shop-app/45/status";
 
 describe("who may talk to the server", () => {
@@ -266,5 +220,58 @@ describe("with agent-orchestrator", () => {
     const server = await open({ agents });
     await loaded(server);
     expect(await server.state()).toMatchObject({ agents: {}, agentsProblem: null });
+  });
+});
+
+describe("sessions", () => {
+  const waiting = (path: (id: string) => string) => [
+    { sessionId: sessionId(1), name: "Sửa giỏ hàng", cwd: path("shop-app"), status: "waiting", waitingFor: "input needed" },
+    { sessionId: sessionId(2), name: "Ghi chú", cwd: "/work/other", status: "idle" },
+  ];
+  it("come with the board, also those of other projects, and the waiting one leads the needs", async () => {
+    const server = await open({ sessions: waiting });
+    await loaded(server);
+    await until(async () => (await server.state()).sessions.length > 0, "the sessions");
+    const state = await server.state();
+    expect(state.sessions.map((s) => [s.name, s.projectId, s.status])).toEqual([["Sửa giỏ hàng", "shop-app", "waiting"], ["Ghi chú", null, "idle"]]);
+    expect(state.needs[0]).toMatchObject({ kind: "session_waiting", session: sessionId(1) });
+    expect(state.sessionsProblem).toBeNull();
+  });
+  it("can be asked for alone, which does not call GitHub", async () => {
+    const server = await open({ sessions: waiting });
+    await loaded(server);
+    const calls = () => readFileSync(join(server.world.root, "gh.log"), "utf8").length;
+    const before = calls();
+    const answer = await server.send("GET", "/api/sessions");
+    expect((JSON.parse(answer.text) as SessionNews).sessions).toHaveLength(2);
+    expect(calls()).toBe(before);
+  });
+  it("follow a change within a few seconds", async () => {
+    const server = await open({ sessions: waiting });
+    await loaded(server);
+    server.world.sessions([]);
+    await until(async () => (await server.state()).sessions.length === 0, "the empty list", 15_000);
+  });
+  it("forget an error once the person has seen it, but only for this page", async () => {
+    const server = await open({ sessions: (path) => [{ sessionId: sessionId(1), name: "A", cwd: path("shop-app"), status: "idle" }] });
+    const note = join(server.world.home, "stops", `${sessionId(1)}.json`);
+    mkdirSync(join(server.world.home, "stops"));
+    writeFileSync(note, JSON.stringify({ error: "rate_limit", at: Date.now() }));
+    await until(async () => (await server.state()).sessions[0]?.status === "stopped", "the note", 15_000);
+    const path = `/api/sessions/${sessionId(1)}/dismiss`;
+    expect((await server.send("POST", path, {}, {})).status).toBe(403);
+    expect((await server.send("POST", "/api/sessions/..%2F..%2Fconfig/dismiss", await allowed(server), {})).status).toBe(404);
+    const answer = await server.send("POST", path, await allowed(server), {});
+    expect((JSON.parse(answer.text) as BoardState).sessions[0]?.status).toBe("idle");
+    expect(existsSync(note)).toBe(false);
+  });
+  it("keep the board alive when Claude Code cannot be read", async () => {
+    const server = await open();
+    await loaded(server);
+    server.world.sessions("<html>");
+    await until(async () => (await server.state()).sessionsProblem?.code === "error.claude_failed", "the problem", 15_000);
+    expect((await server.state()).tasks.length).toBeGreaterThan(0);
+    // An empty list would look as if every waiting session had been answered.
+    expect((JSON.parse((await server.send("GET", "/api/sessions")).text) as SessionNews).sessions).toBeNull();
   });
 });

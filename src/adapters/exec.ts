@@ -12,6 +12,7 @@ export interface ExecResult {
 export interface ExecOptions {
   input?: string;
   timeoutMs?: number;
+  cwd?: string;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -21,7 +22,7 @@ export function exec(file: string, args: readonly string[], options: ExecOptions
     const child = execFile(
       file,
       [...args],
-      { timeout: options.timeoutMs ?? 60_000, maxBuffer: 64 * 1024 * 1024, env: options.env ?? process.env, encoding: "utf8" },
+      { cwd: options.cwd, timeout: options.timeoutMs ?? 60_000, maxBuffer: 64 * 1024 * 1024, env: options.env ?? process.env, encoding: "utf8" },
       (error, stdout, stderr) => {
         const failure = error as (NodeJS.ErrnoException & { code?: string | number; killed?: boolean }) | null;
         resolve({

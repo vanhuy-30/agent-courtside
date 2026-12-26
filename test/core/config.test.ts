@@ -31,6 +31,28 @@ describe("config", () => {
     expect(parseConfig(good, machine)).toMatchObject({ ok: true, config: { language: "vi", projects: [{ id: "shop-app", priority: 1 }], ao: { enabled: false } } });
     expect(parseConfig(`${good}ao:\n  enabled: true\n`, machine)).toMatchObject({ ok: true, config: { ao: { enabled: true } } });
   });
+  it("follows sessions unless told not to, and lets the person name the program", () => {
+    const sessions = (text: string) => {
+      const result = parseConfig(good + text, machine);
+      return result.ok ? result.config.sessions : result.problems.map((p) => [p.code, p.field]);
+    };
+    expect(sessions("")).toEqual({ enabled: true, command: null });
+    expect(sessions("sessions:\n  enabled: false\n")).toEqual({ enabled: false, command: null });
+    expect(sessions("sessions:\n  command: ~/bin/claude\n")).toEqual({ enabled: true, command: "~/bin/claude" });
+    expect(sessions("sessions:\n  command: rm -rf\n  color: red\n")).toEqual([["config.invalid", "sessions.command"], ["config.unknown_field", "sessions.color"]]);
+  });
+  it("reads connectors for other tools", () => {
+    const sources = (text: string) => {
+      const result = parseConfig(good + text, machine);
+      return result.ok ? result.config.sources : result.problems.map((p) => [p.code, p.field]);
+    };
+    const known = /- id: ([\w-]+)/.exec(good)?.[1] ?? "";
+    expect(sources("")).toEqual([]);
+    expect(sources("sources:\n  - { id: tracker, name: Tracker, command: ~/bin/tracker }\n")).toEqual([{ id: "tracker", name: "Tracker", command: "~/bin/tracker", project: null }]);
+    expect(sources(`sources:\n  - { id: tracker, name: Tracker, command: /bin/t, project: ${known} }\n`)).toMatchObject([{ project: known }]);
+    expect(sources("sources:\n  - { id: T, name: Tracker, command: curl x, project: nope }\n")).toEqual([["config.invalid", "sources[0].id"], ["config.invalid", "sources[0].command"], ["config.invalid", "sources[0].project"]]);
+    expect(sources("sources:\n  - { id: a, name: A, command: /a }\n  - { id: a, name: B, command: /b }\n")).toEqual([["config.duplicate", "sources[1].id"]]);
+  });
   it("accepts the sample that setup writes", () => expect(parseConfig(SAMPLE_CONFIG, machine).ok).toBe(true));
   it.each([
     ["running_tasks: 3", "running_tasks: 9", ["config.invalid", "limits.running_tasks", 4]],

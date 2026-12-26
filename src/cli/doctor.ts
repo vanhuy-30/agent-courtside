@@ -3,6 +3,8 @@ import { toMessage } from "../adapters/errors.ts";
 import { whoAmI } from "../adapters/gh.ts";
 import { missingLabels, repoAccess } from "../adapters/github.ts";
 import { binDir, configPath, expandHome, isDirectory, loadConfig, thisMachine } from "../adapters/home.ts";
+import { readSource } from "../adapters/sources.ts";
+import { listSessions } from "../adapters/sessions.ts";
 import type { Config, Message } from "../core/types.ts";
 import { installedIsCurrent } from "./setup.ts";
 import { print, printJson, say, sayMessage } from "./say.ts";
@@ -56,6 +58,20 @@ export async function doctor(json: boolean): Promise<number> {
     const { running_tasks: running, heavy_jobs: heavy, min_free_memory_percent: free } = config.limits;
     const { memoryGb, cores } = thisMachine();
     checks.push({ level: "ok", message: { code: "cli.doctor.limits", params: { running, heavy, free, memory: Math.round(memoryGb), cores } } });
+    if (config.sessions.enabled) {
+      try {
+        checks.push({ level: "ok", message: { code: "cli.doctor.sessions", params: { count: (await listSessions(config)).sessions.length } } });
+      } catch (error) {
+        checks.push({ level: "warning", message: { code: "cli.doctor.sessions_failed" }, detail: [toMessage(error)] });
+      }
+    }
+    for (const source of config.sources) {
+      try {
+        checks.push({ level: "ok", message: { code: "cli.doctor.source", params: { name: source.name, count: (await readSource(source, config)).tasks.length } } });
+      } catch (error) {
+        checks.push({ level: "warning", message: { code: "cli.doctor.source_failed", params: { name: source.name } }, detail: [toMessage(error)] });
+      }
+    }
     if (loggedIn) checks.push(...(await Promise.all(config.projects.map(checkRepo))).flat());
   } catch (error) {
     const reasons = error instanceof CourtsideError ? error.reasons : [];

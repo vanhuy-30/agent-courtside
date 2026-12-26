@@ -1,3 +1,4 @@
+import { packOf } from "./pack.ts";
 import type { CiState, PrInfo, RawCommit, RawContext, RawPr, ReviewResult } from "./types.ts";
 
 export const REVIEW_CONTEXT = "courtside/review";
@@ -54,8 +55,8 @@ export function headCommit(pr: RawPr): RawCommit | undefined {
   return pr.commits.find((c) => c.oid === pr.headOid) ?? pr.commits.at(-1);
 }
 
-/** `resetAt` is when the task was last unblocked: earlier commits no longer count. */
-export function describePr(pr: RawPr, foulLimit: number, resetAt: string | null): PrInfo {
+/** `issue` is the text of its task. `resetAt` is when the task was last unblocked: earlier commits no longer count. */
+export function describePr(pr: RawPr, foulLimit: number, resetAt: string | null, issue: string | null = null): PrInfo {
   const head = headCommit(pr);
   const ci = head ? ciOf(head.contexts) : "none";
   const review = head ? reviewOf(head, pr).result : "none";
@@ -74,6 +75,7 @@ export function describePr(pr: RawPr, foulLimit: number, resetAt: string | null)
     fouls,
     fouledOut: fouls >= foulLimit && (ci === "fail" || review === "changes"),
     failingChecks: head ? latestChecks(head.contexts).filter((c) => c.result !== null && FAILED.has(c.result)).map((c) => c.name) : [],
+    pack: packOf(pr, issue),
   };
 }
 

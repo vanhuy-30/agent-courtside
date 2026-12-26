@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+// A stand-in for Claude Code. `agents --json` prints FAKE_CLAUDE_STATE. `--bg` notes the call in
+// FAKE_CLAUDE_LAUNCHES and adds a session, unless that file says how it should fail.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const read = (path) => (path && existsSync(path) ? readFileSync(path, "utf8") : null);
+const statePath = process.env.FAKE_CLAUDE_STATE;
+
+if (args.join(" ") === "agents --json") process.stdout.write(read(statePath) ?? "[]");
+else if (args[0] === "--bg") {
+  const path = process.env.FAKE_CLAUDE_LAUNCHES;
+  const notes = JSON.parse(read(path) ?? '{"calls":[]}');
+  notes.calls.push({ args, cwd: process.cwd() });
+  writeFileSync(path, JSON.stringify(notes));
+  if (notes.delayMs) await new Promise((resolve) => setTimeout(resolve, notes.delayMs));
+  if (notes.mode === "untrusted") {
+    process.stderr.write(`Workspace not trusted. Run \`claude\` in ${process.cwd()} once and accept the trust prompt, then retry.\n`);
+    process.exit(1);
+  }
+  if (notes.mode === "broken") {
+    process.stderr.write("Something broke\n");
+    process.exit(1);
+  }
+  const id = `aaaa000${notes.calls.length}`;
+  const name = args.find((a) => a.startsWith("--name="))?.slice(7) ?? "";
+  const sessions = JSON.parse(read(statePath) ?? "[]");
+  sessions.push({ id, sessionId: `${id}-0000-4000-8000-000000000000`, kind: "background", name, cwd: process.cwd(), status: "busy", state: "working", startedAt: Date.now(), pid: 1 });
+  writeFileSync(statePath, JSON.stringify(sessions));
+  process.stdout.write(`Starting background service…\nbackgrounded · ${id} · ${name}\n  claude attach ${id}    open in this terminal\n`);
+} else {
+  process.stderr.write(`fake claude: unsupported ${args.join(" ")}\n`);
+  process.exit(2);
+}

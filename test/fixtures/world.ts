@@ -1,5 +1,5 @@
 /** Builds a temporary Courtside home plus the data behind the fake `gh`. Project names are invented. */
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 
@@ -27,6 +27,12 @@ export interface FakePr {
   commits?: { oid: string; at: string; contexts?: FakeContext[] }[];
   reviews?: { state: string; author?: string; association?: string; commit: string; at: string }[];
   comments?: { body: string }[];
+  body?: string;
+  author?: string;
+  updatedAt?: string;
+  files?: { path: string; additions?: number; deletions?: number; change?: string }[];
+  /** More files than are listed. */
+  changedFiles?: number;
 }
 export interface FakeIssue {
   number: number;
@@ -47,7 +53,7 @@ export interface FakeIssue {
   prs?: FakePr[];
 }
 export interface FakeState {
-  repos: Record<string, { labels?: string[]; defaultBranch?: string; issues: Record<string, FakeIssue> }>;
+  repos: Record<string, { labels?: string[]; defaultBranch?: string; issues: Record<string, FakeIssue>; /** Open pull requests that close no issue. */ pulls?: FakePr[] }>;
   failing?: Record<string, string>;
   offline?: boolean;
   loggedOut?: boolean;
@@ -146,6 +152,26 @@ export interface FakeAgents {
   raw?: string;
 }
 
+/** One line of `claude agents --json`. */
+export interface FakeSession {
+  sessionId?: string;
+  id?: string;
+  name?: string;
+  cwd: string;
+  kind?: string;
+  status?: string;
+  state?: string;
+  waitingFor?: string;
+  startedAt?: number;
+  pid?: number;
+}
+export interface FakeLaunches {
+  mode?: "untrusted" | "broken";
+  delayMs?: number;
+  calls: { args: string[]; cwd: string }[];
+}
+export const sessionId = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
 export interface World {
   root: string;
   home: string;
@@ -153,7 +179,15 @@ export interface World {
   read: () => FakeState;
   write: (edit: (state: FakeState) => void) => void;
   agents: (state: FakeAgents) => void;
+  /** What the fake `claude agents --json` prints from now on. Text is printed as it is. */
+  sessions: (list: FakeSession[] | string) => void;
   projectPath: (id: string) => string;
+  /** What the fake connector prints from now on. Null makes it fail. */
+  source: (tasks: unknown) => void;
+  /** Calls of `claude --bg` so far. */
+  launches: () => FakeLaunches["calls"];
+  /** How the next `claude --bg` goes. */
+  launching: (how: Omit<FakeLaunches, "calls">) => void;
 }
 
 export interface WorldOptions {
@@ -165,6 +199,12 @@ export interface WorldOptions {
   /** What the fake `ao` answers. Without it, the fake says that AO is not running. */
   agents?: FakeAgents;
   config?: string | null;
+  /** Gets the folder of a project by its id. */
+  sessions?: (path: (id: string) => string) => FakeSession[];
+  /** The `sessions` part of the config. */
+  sessionConfig?: { enabled?: boolean; command?: string };
+  /** Adds the connector "tracker", which prints this. Null makes it fail. */
+  source?: unknown;
 }
 
 export function createWorld(options: WorldOptions = {}): World {
@@ -175,19 +215,27 @@ export function createWorld(options: WorldOptions = {}): World {
   const agentsPath = join(root, "ao.json");
   const agents = (value: FakeAgents): void => writeFileSync(agentsPath, JSON.stringify(value));
   if (options.agents) agents(options.agents);
+  const claudePath = join(root, "claude.json");
+  const sessions = (list: FakeSession[] | string): void => writeFileSync(claudePath, typeof list === "string" ? list : JSON.stringify(list));
+  if (options.sessions) sessions(options.sessions((id) => join(root, "code", id)));
+  const sourcePath = join(root, "source.json");
+  const source = (tasks: unknown): void => (tasks === null ? rmSync(sourcePath, { force: true }) : writeFileSync(sourcePath, typeof tasks === "string" ? tasks : JSON.stringify(tasks)));
+  if (options.source !== undefined) source(options.source);
+  const launchPath = join(root, "launches.json");
+  const readLaunches = (): FakeLaunches => (existsSync(launchPath) ? (JSON.parse(readFileSync(launchPath, "utf8")) as FakeLaunches) : { calls: [] });
   const state = options.state ?? mockupState();
   writeFileSync(statePath, JSON.stringify({ ...state, log: join(root, "gh.log") }));
 
   const projects = PROJECTS.filter((p) => state.repos[p.repo]);
   for (const p of projects) mkdirSync(join(root, "code", p.id), { recursive: true });
   const limits = { active_projects: 2, running_tasks: 3, review_queue: 3, heavy_jobs: 1, min_free_memory_percent: 0, fouls_before_stop: 2, stale_hours: 24, ...options.limits };
-  const config = options.config === undefined ? JSON.stringify({ language: options.language ?? "vi", ...(options.aiPlan ? { ai_plan: options.aiPlan } : {}), limits, projects: projects.map((p) => ({ ...p, path: join(root, "code", p.id), active: true })), ao: { enabled: options.ao ?? false } }, null, 2) : options.config;
+  const config = options.config === undefined ? JSON.stringify({ language: options.language ?? "vi", ...(options.aiPlan ? { ai_plan: options.aiPlan } : {}), limits, projects: projects.map((p) => ({ ...p, path: join(root, "code", p.id), active: true })), ao: { enabled: options.ao ?? false }, ...(options.sessionConfig ? { sessions: options.sessionConfig } : {}), ...(options.source === undefined ? {} : { sources: [{ id: "tracker", name: "Tracker", command: resolve("test/fixtures/bin/connector") }] }) }, null, 2) : options.config;
   if (config !== null) writeFileSync(join(home, "config.yaml"), config);
 
   return {
     root,
     home,
-    env: { ...process.env, COURTSIDE_HOME: home, FAKE_GH_STATE: statePath, FAKE_AO_STATE: agentsPath, PATH: `${resolve("test/fixtures/bin")}${delimiter}${process.env["PATH"] ?? ""}` },
+    env: { ...process.env, COURTSIDE_HOME: home, FAKE_GH_STATE: statePath, FAKE_AO_STATE: agentsPath, FAKE_CLAUDE_STATE: claudePath, FAKE_CLAUDE_LAUNCHES: launchPath, FAKE_SOURCE_STATE: sourcePath, PATH: `${resolve("test/fixtures/bin")}${delimiter}${process.env["PATH"] ?? ""}` },
     read: () => JSON.parse(readFileSync(statePath, "utf8")) as FakeState,
     write: (edit) => {
       const current = JSON.parse(readFileSync(statePath, "utf8")) as FakeState;
@@ -195,6 +243,10 @@ export function createWorld(options: WorldOptions = {}): World {
       writeFileSync(statePath, JSON.stringify(current));
     },
     agents,
+    sessions,
     projectPath: (id) => join(root, "code", id),
+    source,
+    launches: () => readLaunches().calls,
+    launching: (how) => writeFileSync(launchPath, JSON.stringify({ ...how, calls: readLaunches().calls })),
   };
 }

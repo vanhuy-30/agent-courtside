@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { availableParallelism, homedir, totalmem } from "node:os";
 import { join } from "node:path";
 import { parseConfig } from "../core/config.ts";
@@ -9,12 +9,23 @@ import { CourtsideError } from "./errors.ts";
 export const courtsideHome = (): string => process.env["COURTSIDE_HOME"] || join(homedir(), ".courtside");
 export const configPath = (): string => join(courtsideHome(), "config.yaml");
 export const locksDir = (): string => join(courtsideHome(), "locks");
+export const stopsDir = (): string => join(courtsideHome(), "stops");
+export const launchesPath = (): string => join(courtsideHome(), "launches.json");
 export const binDir = (): string => join(courtsideHome(), "bin");
 
 /** All that is read about the hardware. It stays on this machine and is not written anywhere. */
 export const thisMachine = (): Machine => ({ memoryGb: totalmem() / 1024 ** 3, cores: availableParallelism() });
 
 export const expandHome = (path: string): string => (path.startsWith("~/") ? join(homedir(), path.slice(2)) : path);
+
+/** Programs report their real folder, while the config may name a link to it. */
+export function realPath(path: string): string {
+  try {
+    return realpathSync(expandHome(path));
+  } catch {
+    return expandHome(path);
+  }
+}
 
 export function ensureDir(path: string): string {
   mkdirSync(path, { recursive: true });

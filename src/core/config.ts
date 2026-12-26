@@ -1,6 +1,6 @@
 import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Node, type YAMLMap } from "yaml";
 import { AI_PLANS, autoLimits, type AutoLimit, type Machine } from "./limits.ts";
-import type { AiPlan, Config, Limits, Message, Project } from "./types.ts";
+import type { AiPlan, Config, Limits, Message, Project, Source } from "./types.ts";
 
 export interface ConfigProblem extends Message {
   line: number;
@@ -67,7 +67,7 @@ export function parseConfig(text: string, machine: Machine): ConfigResult {
   const matching = (re: RegExp) => (v: unknown): v is string => typeof v === "string" && re.test(v);
   const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
 
-  checkKeys(root, "", ["language", "ai_plan", "limits", "projects", "ao"]);
+  checkKeys(root, "", ["language", "ai_plan", "limits", "projects", "ao", "sessions", "sources"]);
   const language = read(root, "", "language", "vi | en", oneOf(["vi", "en"] as const));
 
   const readPlan = (): AiPlan | undefined => read(root, "", "ai_plan", AI_PLANS.join(" | "), oneOf(AI_PLANS));
@@ -132,8 +132,43 @@ export function parseConfig(text: string, machine: Machine): ConfigResult {
     }
   }
 
+  const sessions: Config["sessions"] = { enabled: true, command: null };
+  const sessionsNode = child(root, "sessions");
+  if (sessionsNode) {
+    const node = sessionsNode.value;
+    if (!isMap(node)) report("invalid", "sessions", sessionsNode.line, { expected: "map" });
+    else {
+      checkKeys(node, "sessions", ["enabled", "command"]);
+      if (child(node, "enabled")) sessions.enabled = read(node, "sessions", "enabled", "true | false", isBoolean) ?? true;
+      if (child(node, "command")) sessions.command = read(node, "sessions", "command", "~/… | /…", matching(/^(~\/|\/)/)) ?? null;
+    }
+  }
+
+  const sources: Source[] = [];
+  const sourceList = child(root, "sources");
+  if (sourceList) {
+    if (!isSeq(sourceList.value)) report("invalid", "sources", sourceList.line, { expected: "list" });
+    else {
+      sourceList.value.items.forEach((item, i) => {
+        const path = `sources[${i}]`;
+        if (!isMap(item)) return report("invalid", path, lineOf(item as Node), { expected: "map" });
+        checkKeys(item, path, ["id", "name", "command", "project"]);
+        const ids = projects.map((p) => p.id);
+        const source = {
+          id: read(item, path, "id", "a-z 0-9 -", matching(/^[a-z0-9][a-z0-9-]*$/)),
+          name: read(item, path, "name", "text", matching(/\S/)),
+          command: read(item, path, "command", "~/… | /…", matching(/^(~\/|\/)/)),
+          project: child(item, "project") ? read(item, path, "project", ids.join(" | "), oneOf(ids)) : null,
+        };
+        if (source.id && sources.some((s) => s.id === source.id)) report("duplicate", `${path}.id`, child(item, "id")?.line ?? 1, { value: source.id });
+        sources.push(source as Source);
+        return undefined;
+      });
+    }
+  }
+
   if (problems.length > 0 || !language) return { ok: false, problems: problems.sort((a, b) => a.line - b.line) };
-  return { ok: true, config: { language, limits: limits as Limits, projects, ao: { enabled: aoEnabled } } };
+  return { ok: true, config: { language, limits: limits as Limits, projects, ao: { enabled: aoEnabled }, sessions, sources } };
 }
 
 export const SAMPLE_CONFIG = `# Courtside config. Docs: https://github.com/vanhuy-30/agent-courtside
@@ -157,6 +192,13 @@ projects: []
 #     stack: flutter      # flutter | web | backend | other
 #     priority: 1         # lower runs first
 #     active: true
+sessions:
+  enabled: true           # follow the Claude Code sessions on this machine (names and states only)
+# sources:                # tasks from other tools, see docs/connectors.md
+#   - id: tracker
+#     name: Our tracker
+#     command: ~/bin/my-connector
+#     project: shop-app   # for tasks that name no project
 ao:
   enabled: false          # experimental
 `;

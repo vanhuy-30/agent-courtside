@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+// A stand-in for a connector to another tool. Prints FAKE_SOURCE_STATE as it is.
+import { existsSync, readFileSync } from "node:fs";
+
+const path = process.env.FAKE_SOURCE_STATE;
+if (!path || !existsSync(path)) {
+  process.stderr.write("tracker: 401 Unauthorized\n");
+  process.exit(1);
+}
+process.stdout.write(readFileSync(path, "utf8"));

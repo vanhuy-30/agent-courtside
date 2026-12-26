@@ -1,0 +1,16 @@
+{
+  "description": "Tells Courtside when a session stops because of an error, such as a used-up limit. It passes on the session id and the kind of error, nothing else.",
+  "hooks": {
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x \"$HOME/.courtside/bin/courtside\" ] || \"$HOME/.courtside/bin/courtside\" hook stop-failure",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

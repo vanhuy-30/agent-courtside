@@ -7,6 +7,7 @@ import { closedSince, needsOf, projectSummaries, standupOf, type Standup } from 
 import type { Config } from "../core/types.ts";
 import { parse, timeSpan } from "./args.ts";
 import { plain, print, printJson, say, sayDuration, sayMessage } from "./say.ts";
+import { lookAtSessions } from "./sessions.ts";
 import { printBoardErrors, withText } from "./tasks.ts";
 
 const elapsed = (from: string): string => sayDuration(Date.now() - Date.parse(from));
@@ -30,8 +31,9 @@ export async function standup(config: Config, args: string[]): Promise<number> {
   const board = await loadBoard(config, config.projects, new Date(Math.min(from.getTime(), closedSince(now).getTime())));
   // Without AO the standup is complete except for agents that wait for an answer.
   const agentInput = config.ao.enabled ? agentsOf(await aoSessions().catch(() => []), board.tasks).needInput : [];
+  const { sessions } = await lookAtSessions(config, () => Promise.resolve(board.tasks));
   const memoryWaiting = memoryStarved(heavyStatus(config.limits.heavy_jobs));
-  const needs = needsOf(board.tasks, config.limits, now, { memoryWaiting, agentInput });
+  const needs = needsOf(board.tasks, config.limits, now, { memoryWaiting, agentInput, sessions });
   // A project that could not be read is unknown, not idle.
   const readable = config.projects.filter((p) => !board.errors.some((e) => e.projectId === p.id));
   const result = standupOf(board.tasks, needs, projectSummaries(board.tasks, readable, now), from);

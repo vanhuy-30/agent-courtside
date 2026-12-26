@@ -82,8 +82,13 @@ describe("moving a task", () => {
     await courtside(world, "task", "move", "shop-app#1", "ready");
     expect(github(world, 1).labels.sort()).toEqual(["bug", "cs:ready", "cs:s"]);
   });
+  it("lets a small task become Ready with a goal alone", async () => {
+    const world = oneRepo(issue(1, "Task", "backlog", 10, { body: "## Goal\nx" }));
+    expect((await courtside(world, "task", "move", "shop-app#1", "ready")).code).toBe(0);
+    expect(github(world, 1).labels).toContain("cs:ready");
+  });
   it.each([
-    ["missing sections", { body: "## Goal\nx" }, "ready.missing_section"],
+    ["missing sections", { size: "m", body: "## Goal\nx" }, "ready.missing_section"],
     ["size L", { labels: ["cs:backlog", "cs:l"] }, "ready.too_large"],
     ["no size", { labels: ["cs:backlog"] }, "ready.no_size"],
     ["a stranger's issue", { authorAssociation: "NONE" }, "ready.untrusted_author"],

@@ -36,7 +36,7 @@ export default tseslint.config(
     rules: { ...reactHooks.configs.recommended.rules, ...noImport(["adapters", "server", "cli"], "The UI only talks to the local server.") },
   },
   {
-    files: ["scripts/**", "test/fixtures/**", "*.config.*"],
-    languageOptions: { globals: { process: "readonly", console: "readonly", Buffer: "readonly", URL: "readonly", setTimeout: "readonly" } },
+    files: ["scripts/**", "examples/**", "test/fixtures/**", "*.config.*"],
+    languageOptions: { globals: { process: "readonly", console: "readonly", Buffer: "readonly", URL: "readonly", setTimeout: "readonly", fetch: "readonly", AbortSignal: "readonly" } },
   },
 );

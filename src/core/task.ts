@@ -43,7 +43,7 @@ export function buildTask(issue: RawIssue, projectId: string, foulLimit: number,
   const status = statusOf(issue, rawPr);
   if (status === null) return null;
 
-  const pr = rawPr && status !== "done" ? describePr(rawPr, foulLimit, lastEvent(issue.labelEvents, "removed", label("blocked"))) : null;
+  const pr = rawPr && status !== "done" ? describePr(rawPr, foulLimit, lastEvent(issue.labelEvents, "removed", label("blocked")), issue.body) : null;
   const zone = zoneOf(status, pr);
   const notOnDefaultBranch = status === "done" && issue.closedBy !== null && issue.closedBy.baseRef !== issue.closedBy.defaultBranch;
 

@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { KINDS } from "../../src/core/history.ts";
 import { duration, translate } from "../../src/core/i18n.ts";
+import { STOP_ERRORS } from "../../src/core/sessions.ts";
 import en from "../../src/ui/locales/en.json" with { type: "json" };
 import vi from "../../src/ui/locales/vi.json" with { type: "json" };
 
@@ -26,6 +28,22 @@ describe("translations", () => {
       status: ["backlog", "ready", "doing", "review", "blocked", "done"],
       ci: ["pass", "fail", "pending", "none"],
       review: ["pass", "changes", "none"],
+      "need.session": ["permission", "input", "sandbox", "worker", "dialog", "other", ...STOP_ERRORS, "failed", "lost"],
+      "session.status": ["waiting", "busy", "idle", "stopped", "failed", "lost"],
+      "session.why": ["permission", "input", "sandbox", "worker", "dialog", "other", ...STOP_ERRORS],
+      "pack.risk": ["secrets", "auth", "money", "data", "permissions", "build", "dependencies"],
+      "draft.kind": [...KINDS],
+      "draft.tests": ["none", "related", "suite", "risky", "review"],
+      "draft.why": ["review", "risk", "medium", "small", "light", "history", "history_weak", "history_good"],
+      "draft.proposal": ["files_in_scope", "done_when", "verify_with"],
+      "clash": ["folder", "files"],
+      "need.kind": ["session_waiting", "session_stopped", "session_lost"],
+      "ui.need": ["session_waiting", "session_stopped", "session_lost"],
+      street: ["permission", "input", "waiting", "stopped", "lost", "fouls", "failing", "review", "merge"],
+      "street.power": ["none", "software"],
+      "street.turn": ["home", "left", "right", "up", "down", "closer", "farther"],
+      news: ["merged", "done", "ready", "started", "waiting", "lost", "back", "resting", "arrived"],
+      "ui.zone": ["perimeter", "mid", "paint", "rim"],
       agent: ["working", "needs_input", "no_signal"],
       memory: ["normal", "warning", "critical", "low", "unknown"],
       config: ["syntax", "not_a_map", "missing", "unknown_field", "invalid", "duplicate"],
