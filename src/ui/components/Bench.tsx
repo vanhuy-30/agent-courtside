@@ -13,7 +13,7 @@ export function Bench() {
   const ready = bench.flatMap((ref) => tasks.find((x) => x.ref === ref) ?? []);
   const suggested = (task: Task): boolean => next.run.some((r) => r.ref === task.ref);
   return (
-    <section className="panel bench" aria-labelledby="bench-title">
+    <section className="panel list bench" aria-labelledby="bench-title">
       <h2 id="bench-title">{t("ui.bench")}</h2>
       {ready.length === 0 && <p className="muted">{t("ui.bench_none")}</p>}
       {next.hold && <p className="muted">{message(next.hold)}</p>}

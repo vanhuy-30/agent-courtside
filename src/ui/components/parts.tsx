@@ -1,9 +1,10 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import type { Task } from "../../core/types.ts";
 import { useBoard } from "../context.ts";
+import { useFaces } from "../faces.ts";
 import { useWords } from "../i18n.ts";
 
-const COLOURS = 8;
+export const COLOURS = 8;
 
 /** Each project keeps one jersey colour, by its place in the config. */
 export function useColour(): (projectId: string) => CSSProperties {
@@ -14,6 +15,19 @@ export function useColour(): (projectId: string) => CSSProperties {
 export function useCode(): (projectId: string) => string {
   const { state } = useBoard();
   return (projectId) => state.projects.find((p) => p.id === projectId)?.code ?? "";
+}
+
+/** The person of a project, as in the street. Without 3D, its first letter. */
+export function Face({ projectId }: { projectId: string | null }) {
+  const { projects } = useBoard().state;
+  const picture = useFaces().get(projects.findIndex((p) => p.id === projectId));
+  const colour = useColour();
+  const code = useCode();
+  return (
+    <span className="face" style={projectId ? colour(projectId) : undefined} aria-hidden="true">
+      {picture ? <img src={picture} alt="" /> : (projectId && code(projectId).slice(0, 1)) || "?"}
+    </span>
+  );
 }
 
 export function Tag({ task }: { task: Pick<Task, "projectId" | "number"> }) {
@@ -70,4 +84,27 @@ function useCopy(text: string): [boolean | null, () => void] {
     return () => clearTimeout(timer);
   }, [copied]);
   return [copied, () => void navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false))];
+}
+
+export function Command({ text }: { text: string }) {
+  const { t } = useWords();
+  return (
+    <span className="command">
+      <code>{text}</code>
+      <CopyButton text={text} label={t("ui.copy")} />
+    </span>
+  );
+}
+
+/** The project of a session, or just its folder when the config does not know it. */
+export function Place({ projectId, folder }: { projectId: string | null; folder: string }) {
+  const colour = useColour();
+  const code = useCode();
+  return projectId ? (
+    <span className="tag" style={colour(projectId)}>
+      {code(projectId)}
+    </span>
+  ) : (
+    <span className="tag other">{folder}</span>
+  );
 }

@@ -39,6 +39,11 @@ const bullets = (text: string | undefined): string[] =>
     .map((l) => l.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "").replace(/^\[[ xX]\]\s+/, "").trim())
     .filter((l) => l !== "" && !/^(`{3,}|~{3,})/.test(l));
 
+export const doneWhen = (body: string): string[] => bullets(parseSections(body)["Done when"]);
+
+/** Commands and steps under "Verify with", without their code marks. */
+export const verifyWith = (body: string): string[] => bullets(parseSections(body)["Verify with"]).map((l) => /^`([^`]+)`$/.exec(l)?.[1]?.trim() ?? l);
+
 /**
  * Paths under "Files in scope". A bullet that starts with a backticked path may add a remark.
  * Any other sentence stays whole, and `next` treats it as "might touch anything".
@@ -64,9 +69,20 @@ export function dependsOn(body: string, ownRepo: string, projects: ProjectNames)
   return [...new Set(refs)];
 }
 
-export function checkBody(body: string): Message[] {
+/** Sections that the text does not fill in. */
+export const missingSections = (body: string): SectionName[] => {
   const sections = parseSections(body);
-  return REQUIRED.flatMap((name): Message[] => {
+  return REQUIRED.filter((name) => contentOf(sections[name] ?? "") === "" && !(name === "Goal" && isPlain(body)));
+};
+
+/** Just a description, without any of the headings. */
+const isPlain = (body: string): boolean => Object.keys(parseSections(body)).length === 0 && contentOf(body.replace(/<!--[\s\S]*?-->/g, "")) !== "";
+
+/** A small task only has to say what it is for. The person approves the rest before a session starts. */
+export function checkBody(body: string, size: Size | null = null): Message[] {
+  const sections = parseSections(body);
+  if (size === "s" && isPlain(body)) return [];
+  return (size === "s" ? (["Goal"] as const) : REQUIRED).flatMap((name): Message[] => {
     const text = sections[name];
     if (text === undefined) return [{ code: "ready.missing_section", params: { section: name } }];
     return contentOf(text) === "" ? [{ code: "ready.empty_section", params: { section: name } }] : [];
@@ -80,7 +96,7 @@ export function checkSize(size: Size | null): Message[] {
 
 export function checkReady(task: { body: string; size: Size | null; authorAssociation: string }): Message[] {
   return [
-    ...checkBody(task.body),
+    ...checkBody(task.body, task.size),
     ...checkSize(task.size),
     ...(isTrusted(task.authorAssociation) ? [] : [{ code: "ready.untrusted_author" }]),
   ];

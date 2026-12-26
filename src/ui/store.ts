@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TOKEN_HEADER, type ApiFailure, type Movable, type ServerState } from "../core/api.ts";
+import { TOKEN_HEADER, type ApiFailure, type LaunchRequest, type Movable, type ServerState } from "../core/api.ts";
+import type { Launch } from "../core/history.ts";
 import type { Message, Priority, Task } from "../core/types.ts";
 
 const POLL_MS = 5000;
@@ -13,7 +14,7 @@ export interface Failure {
   detail: Message;
   reasons: Message[];
 }
-type Problem = Omit<Failure, "ref">;
+export type Problem = Omit<Failure, "ref">;
 type Change = { status: Movable } | { priority: Priority };
 
 const SERVER_GONE: Problem = { detail: { code: "error.server_gone" }, reasons: [] };
@@ -44,6 +45,10 @@ export interface Store {
   /** The task as it will be if the pending change succeeds. */
   preview: (task: Task) => Task;
   refresh: () => Promise<void>;
+  /** Forgets that a session stopped or vanished. */
+  dismissSession: (key: string) => Promise<void>;
+  /** Opens an approved session. Resolves to what was opened, or to the reason why not. */
+  launch: (request: LaunchRequest) => Promise<Launch | Problem>;
   /** Resolves to true when GitHub accepted the change. */
   move: (ref: string, status: Movable, reason?: string) => Promise<boolean>;
   setPriority: (ref: string, priority: Priority) => Promise<boolean>;
@@ -59,16 +64,17 @@ export function useStore(): Store {
   const shown = useRef(0);
   const busy = useRef(false);
 
-  const ask = useCallback(async (path: string, body?: unknown): Promise<void> => {
+  const ask = useCallback(async (path: string, body?: unknown): Promise<ServerState> => {
     let turn = (asked.current += 1);
     const next = await call(path, body);
     // The answer to a write is newer than any poll sent before it.
     if (body !== undefined) turn = asked.current += 1;
     setGone(false);
-    if (turn < shown.current) return;
+    if (turn < shown.current) return next;
     shown.current = turn;
     setState(next);
     busy.current = next.kind === "board" && next.refreshing;
+    return next;
   }, []);
 
   const poll = useCallback(async (): Promise<void> => {
@@ -133,6 +139,16 @@ export function useStore(): Store {
     pending: new Set(changes.keys()),
     preview: (task) => ({ ...task, ...changes.get(task.ref) }),
     refresh: async () => void (await attempt("/api/refresh", {}, null)),
+    dismissSession: async (key) => void (await attempt(`/api/sessions/${key}/dismiss`, {}, null)),
+    launch: async (request) => {
+      try {
+        const next = await ask("/api/launch", request);
+        return (next.kind === "board" ? next.launches[0] : undefined) ?? SERVER_GONE;
+      } catch (error) {
+        if (!isFailure(error)) throw error;
+        return error;
+      }
+    },
     move: (ref, status, reason) => change(ref, "status", { status, ...(reason ? { reason } : {}) }, { status }),
     setPriority: (ref, priority) => change(ref, "priority", { priority }, { priority }),
   };

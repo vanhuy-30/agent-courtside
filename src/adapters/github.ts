@@ -11,7 +11,7 @@ const RATE = "rateLimit { remaining limit resetAt }";
 
 // ---- Step 1: issues, label history and linked pull requests ----
 
-const PR_FIELDS = `id number title url state isDraft baseRefName headRefName headRefOid createdAt
+const PR_FIELDS = `id number title url state isDraft baseRefName headRefName headRefOid createdAt updatedAt author { login }
   repository { nameWithOwner defaultBranchRef { name } }`;
 
 const ISSUE_FIELDS = `number title body url state stateReason authorAssociation createdAt updatedAt closedAt
@@ -45,6 +45,12 @@ const CLOSED_ISSUES = `query ClosedIssues($owner: String!, $name: String!, $labe
   }
 }`;
 
+/** The newest are enough: the list is for reviewing, not for looking things up. */
+const OPEN_PULLS = `query OpenPulls($owner: String!, $name: String!) {
+  ${RATE}
+  repository(owner: $owner, name: $name) { pullRequests(first: 20, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${PR_FIELDS} } } }
+}`;
+
 const ONE_ISSUE = `query OneIssue($owner: String!, $name: String!, $number: Int!) {
   ${RATE}
   repository(owner: $owner, name: $name) { issue(number: $number) { ${ISSUE_FIELDS} } }
@@ -61,6 +67,8 @@ interface PrNode {
   headRefName: string;
   headRefOid: string;
   createdAt: string;
+  updatedAt: string;
+  author: { login: string } | null;
   repository: { nameWithOwner: string; defaultBranchRef: { name: string } | null };
 }
 
@@ -112,8 +120,15 @@ function toPr(node: PrNode): RawPr {
     defaultBranch: node.repository.defaultBranchRef?.name ?? node.baseRefName,
     createdAt: node.createdAt,
     readyAt: null,
+    updatedAt: node.updatedAt,
+    author: node.author?.login ?? "",
     commits: [],
     reviews: [],
+    body: "",
+    additions: 0,
+    deletions: 0,
+    changedFiles: 0,
+    files: [],
   };
 }
 
@@ -175,7 +190,8 @@ const CONTEXTS = `pageInfo { hasNextPage endCursor }
 const PR_DETAILS = `query PrDetails($ids: [ID!]!) {
   ${RATE}
   nodes(ids: $ids) { ... on PullRequest {
-    id
+    id body additions deletions changedFiles
+    files(first: 100) { nodes { path additions deletions changeType } }
     timelineItems(last: 1, itemTypes: [READY_FOR_REVIEW_EVENT]) { nodes { ... on ReadyForReviewEvent { createdAt } } }
     reviews(last: 50) { nodes { state authorAssociation submittedAt author { login } commit { oid } } }
     commits(last: 20) { nodes { commit { id oid committedDate statusCheckRollup { contexts(first: 100) { ${CONTEXTS} } } } } }
@@ -214,6 +230,11 @@ interface CommitNode {
 
 interface PrDetailNode {
   id: string;
+  body: string;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  files: Connection<{ path: string; additions: number; deletions: number; changeType: string }> | null;
   timelineItems: Connection<{ createdAt: string }>;
   reviews: Connection<{ state: string; authorAssociation: string; submittedAt: string | null; author: { login: string } | null; commit: { oid: string } | null }> | null;
   commits: Connection<{ commit: CommitNode }>;
@@ -261,8 +282,9 @@ async function loadPrDetails(prs: readonly RawPr[]): Promise<void> {
         if (!node) continue;
         const commits = await Promise.all(nodes(node.commits).map((c) => toCommit(c.commit)));
         const reviews = nodes(node.reviews).map((r): RawReview => ({ state: r.state, author: r.author?.login ?? "", trusted: isTrusted(r.authorAssociation), submittedAt: r.submittedAt, commit: r.commit?.oid ?? null }));
+        const files = nodes(node.files).map(({ changeType, ...f }) => ({ ...f, change: changeType }));
         const readyAt = nodes(node.timelineItems)[0]?.createdAt ?? null;
-        for (const pr of byId.get(node.id) ?? []) Object.assign(pr, { commits, reviews, readyAt });
+        for (const pr of byId.get(node.id) ?? []) Object.assign(pr, { commits, reviews, readyAt, body: node.body, additions: node.additions, deletions: node.deletions, changedFiles: node.changedFiles, files } satisfies Partial<RawPr>);
       }
     }),
   );
@@ -294,6 +316,15 @@ export async function fetchRepo(repo: string, closedSince: Date): Promise<RawIss
   const issues = [...open, ...closed.filter((i) => i.closedAt !== null && Date.parse(i.closedAt) >= closedSince.getTime())];
   await addDetails(issues);
   return issues;
+}
+
+/** Open pull requests, except the ones a task already shows. */
+export async function fetchPulls(repo: string, tasks: readonly RawIssue[]): Promise<RawPr[]> {
+  const data = await graphql<{ repository: { pullRequests: Connection<PrNode> } | null }>(OPEN_PULLS, split(repo));
+  const known = new Set(tasks.flatMap((i) => i.prs.map((p) => p.id)));
+  const pulls = nodes(data.repository?.pullRequests).filter((p) => !known.has(p.id)).map(toPr);
+  await loadPrDetails(pulls);
+  return pulls;
 }
 
 export async function fetchIssue(ref: Ref): Promise<RawIssue> {

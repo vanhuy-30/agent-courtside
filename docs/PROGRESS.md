@@ -103,7 +103,7 @@ Giao diện:
 - **Config được đọc lại ở mỗi lượt**, nên sửa file là giao diện đổi theo.
 - **Playwright ghim ở 1.66.0**. Ảnh chụp chỉ được tạo lại khi có `UPDATE_SCREENSHOTS=1`, vì điểm ảnh khác nhau giữa các hệ điều hành.
 
-- **`+n` trên sân** mở `/board?zone=…`, chỉ hiện đúng khu vực đó.
+- **`/board?zone=…`** chỉ hiện đúng một khu vực. Từ v0.2 không còn nút nào dẫn tới đó, vì sân 2D đã được thay.
 - **Chưa đọc được repo nào** thì không hiện bảng điểm, vì số 0 sẽ bị hiểu là "không có gì chờ bạn".
 - **Comment HTML trong issue hiện nguyên chữ** trong ngăn chi tiết, vì agent nhận phiếu giao việc cũng đọc chúng.
 - **Chú thích khu vực sơn** là "CI pass/không CI", dài hơn mockup, vì spec tính cả PR không có CI.
@@ -127,3 +127,49 @@ AO:
 - **Cài từ GitHub bằng hai lệnh ở mục 8:** chỉ làm được sau khi merge vào `main`. Đã thử cài từ thư mục.
 - **Hai cửa sổ terminal** chạy `courtside run`: đã thử bằng hai tiến trình nền.
 - **Safari và Firefox:** test chỉ chạy trên Chromium.
+
+# v0.2
+
+Theo [spec v0.2](v0.2/SPEC.md). Nhánh `sessions-and-review`, tách từ `main`.
+
+**Đã xây:** theo dõi phiên (`courtside sessions`, trang đầu, "Cần bạn", thông báo, hook `StopFailure`), gói review (`courtside pr`, ngăn chi tiết, danh sách PR chưa gắn task), phiếu duyệt và mở phiên, bộ nối (`courtside sources`), gợi ý model theo kết quả, và giao diện khu phố 3D trên trang đầu (thay sân 2D của v0.1).
+
+**Đã chạy thật:**
+
+- `courtside sessions` trên máy có phiên mở trong app desktop: thấy đủ phiên mà `claude agents --json` trả về, nhận đúng dự án.
+- `courtside pr` với PR đang mở của một repo công khai, chỉ đọc.
+- Mở phiên từ trang, đủ đường: gõ một câu, sửa chữ, chọn haiku, bị hỏi lại vì vượt giới hạn, chọn vẫn mở. Phiên nền thật mở sau khoảng 2 giây và hiện trong danh sách. Repo không đổi, không có worktree thừa. Phiên thử đã xóa.
+- Bộ nối: một script in JSON, qua `courtside sources`, `doctor` và trang.
+
+- Giao diện khu phố với dữ liệu giả, trên Chromium có card đồ họa: merge, nhiều dự án, xoay, phóng, bấm vào người, tạm dừng. Trang vẫn giữ 60 hình mỗi giây khi cảnh đang chạy.
+- Trình duyệt vẽ bằng bộ xử lý: cảnh tắt sẵn; bật lên thì tự đứng yên sau vài giây.
+- Năm lượt đổi dữ liệu ngẫu nhiên, mỗi lượt 27–48 thay đổi: cuối lượt nào cảnh cũng đúng số người.
+
+**Quyết định đã tự đưa ra:**
+
+- Thêm `three` để vẽ 3D. Nó chỉ nằm trong bản build, tải riêng khoảng 650 KB từ máy của người dùng.
+- Danh sách là nguồn chính, cảnh chỉ minh họa. Vì vậy cảnh ẩn với trình đọc màn hình.
+- Đổi hơn 4 thứ cùng lúc thì người đứng thẳng vào chỗ mới, không diễn từng cảnh. Riêng merge vẫn được diễn.
+- Phiên đang mở ở nơi khác thì không đưa lệnh `--resume`, chỉ đưa tên, để không tạo hai bản cùng ghi một lịch sử.
+- PR chưa gắn task có danh sách riêng, không vào "Cần bạn", vì ở repo đông người đó có thể là PR của người khác.
+- `tasks --json` không kèm gói review, để agent đọc đỡ tốn token.
+- Lệnh thử PR tạo thư mục riêng bằng `git worktree`, để không đổi file dưới tay agent đang chạy.
+
+- Chỉ duyệt được trên trang, không có lệnh CLI, để agent không tự mở phiên cho nhau.
+- Phiếu không đọc lại issue lúc duyệt. Chữ người dùng đã đọc là chữ được gửi.
+- Task đang có PR mở thì không soạn phiếu mới, vì sửa tiếp là việc của phiên cũ.
+- Task cỡ S chỉ cần `Goal`. `task check --file` vẫn đòi đủ bốn mục, vì file chưa có cỡ.
+- Kết quả chỉ tính việc có task GitHub và PR. Task được giao hai lần thì tính cho phiên sau.
+
+**Chưa kiểm chứng:**
+
+- **Hook `StopFailure` trong Claude Code thật:** chưa cài plugin và chưa có phiên nào hết lượt. Mới thử bằng dữ liệu theo tài liệu.
+- **`waitingFor` của phiên nền thật:** phiên thử chỉ chạy tới xong, chưa có phiên nào dừng để hỏi.
+- **Mở phiên cho một task GitHub thật** (chuyển sang Doing, code, mở PR): mới thử với GitHub giả.
+- **Bộ nối với một công cụ thật.**
+- **Gợi ý theo kết quả cũ:** cần ít nhất 5 việc xong mới có số liệu thật.
+- **Mở đúng phiên trong app bằng một nút:** chưa làm, xem mục 3.3 của spec.
+- **Thông báo thật của hệ điều hành:** test dùng bản giả.
+- **Khu phố 3D trên điện thoại thật và trên máy yếu thật.** Mới thử bằng cửa sổ hẹp và bằng trình duyệt không có card đồ họa.
+- **Khu phố 3D với phiên thật trong nhiều giờ.**
+- **Safari và Firefox.**

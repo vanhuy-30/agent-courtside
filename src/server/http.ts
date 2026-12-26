@@ -4,13 +4,17 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
-import { MOVABLE, TOKEN_HEADER, type ApiFailure, type Movable } from "../core/api.ts";
+import { MOVABLE, PROMPT_LIMIT, TOKEN_HEADER, type ApiFailure, type LaunchRequest, type Movable, type SessionNews } from "../core/api.ts";
+import type { WorkSource } from "../core/draft.ts";
+import { EFFORTS, KINDS, MODELS } from "../core/history.ts";
 import type { Priority } from "../core/types.ts";
 import { CourtsideError, EXIT, toMessage } from "../adapters/errors.ts";
 import { moveTask, resolveRef, setPriority } from "../adapters/service.ts";
 import { Store } from "./store.ts";
 
 const MAX_BODY = 64 * 1024;
+/** Room for the longest text in any script, with its escapes. */
+const MAX_LAUNCH = 8 * PROMPT_LIMIT;
 const PAGES = new Set(["/", "/board", "/projects"]);
 const TYPES: Record<string, string> = { ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml" };
 const HEADERS = {
@@ -85,15 +89,19 @@ export async function startServer(options: { port: number; uiFolder: string; set
     if (request.method === "POST") {
       checkWrite(request);
       const target = /^\/api\/tasks\/([\w.-]+)\/([\w.-]+)\/(\d+)\/(status|priority)$/.exec(pathname);
-      if (target) await writeTask(request, `${target[1]}/${target[2]}#${Number(target[3])}`, target[4] as string);
+      const session = /^\/api\/sessions\/([0-9a-f-]{36})\/dismiss$/i.exec(pathname)?.[1];
+      if (session) store.dismissSession(session);
+      else if (target) await writeTask(request, `${target[1]}/${target[2]}#${Number(target[3])}`, target[4] as string);
+      else if (pathname === "/api/launch") await store.launch(store.requireConfig(), launchRequest(await readJson(request, MAX_LAUNCH)));
       else if (pathname === "/api/refresh") {
         store.requireConfig();
-        await store.refresh();
+        await store.refreshAll();
       } else throw new Refused(404, "error.no_page");
       return sendJson(response, 200, await store.state());
     }
     if (request.method !== "GET" && request.method !== "HEAD") throw new Refused(405, "error.bad_request");
     if (pathname === "/api/state") return sendJson(response, 200, await store.state());
+    if (pathname === "/api/sessions") return sendJson(response, 200, { sessions: await store.sessionNews() } satisfies SessionNews);
     if (PAGES.has(pathname)) {
       if (ui.index === null) throw new Refused(500, "error.no_ui");
       return send(response, 200, "text/html; charset=utf-8", ui.index.replace("__COURTSIDE_TOKEN__", token));
@@ -140,13 +148,34 @@ function failure(error: unknown): { status: number; body: ApiFailure } {
   return { status: { [EXIT.usage]: 400, [EXIT.notEligible]: 409 }[error.exitCode] ?? 502, body };
 }
 
-async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
+const oneOf = <T extends string>(options: readonly T[], value: unknown): value is T => options.includes(value as T);
+const isText = (value: unknown, limit: number): value is string => typeof value === "string" && value.trim() !== "" && value.length <= limit;
+// eslint-disable-next-line no-control-regex
+const isLine = (value: unknown, limit: number): value is string => isText(value, limit) && !/[\u0000-\u001f\u007f]/.test(value);
+
+function workSource(value: unknown): WorkSource | null {
+  const s = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  if (s["kind"] === "goal") return { kind: "goal" };
+  if ((s["kind"] === "task" || s["kind"] === "pull") && isLine(s["ref"], 200)) return { kind: s["kind"], ref: s["ref"] };
+  if (s["kind"] === "source" && isLine(s["sourceId"], 100) && isLine(s["id"], 100)) return { kind: "source", sourceId: s["sourceId"], id: s["id"] };
+  return null;
+}
+
+function launchRequest(input: Record<string, unknown>): LaunchRequest {
+  const { projectId, name, kind, size, risky, model, effort, prompt, force } = input;
+  const source = workSource(input["source"]);
+  if (source && isLine(projectId, 100) && isLine(name, 200) && oneOf(KINDS, kind) && oneOf(["s", "m"] as const, size) && typeof risky === "boolean" && oneOf(MODELS, model) && oneOf(EFFORTS, effort) && isText(prompt, PROMPT_LIMIT) && !prompt.includes("\0") && typeof force === "boolean")
+    return { source, projectId, name, kind, size, risky, model, effort, prompt, force };
+  throw new Refused(400, "error.bad_request");
+}
+
+async function readJson(request: IncomingMessage, limit = MAX_BODY): Promise<Record<string, unknown>> {
   if (!/^application\/json\b/.test(request.headers["content-type"] ?? "")) throw new Refused(415, "error.bad_request");
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new Refused(413, "error.bad_request");
+    if (size > limit) throw new Refused(413, "error.bad_request");
     chunks.push(chunk);
   }
   try {

@@ -3,11 +3,15 @@ import { loadConfig, readConfigText } from "../adapters/home.ts";
 import type { Config } from "../core/types.ts";
 import { parse, usage } from "./args.ts";
 import { doctor } from "./doctor.ts";
+import { hook } from "./hook.ts";
 import { init } from "./init.ts";
 import { run } from "./run.ts";
 import { next } from "./next.ts";
+import { pr } from "./pr.ts";
 import { print, printError, printJson, say, sayMessage, setLanguage } from "./say.ts";
+import { sessions } from "./sessions.ts";
 import { setup } from "./setup.ts";
+import { sources } from "./sources.ts";
 import { standup } from "./standup.ts";
 import { sync } from "./sync.ts";
 import { locks, task, tasks } from "./tasks.ts";
@@ -20,10 +24,13 @@ const COMMANDS: readonly (readonly [string, string])[] = [
   ["doctor", "doctor [--json]"],
   ["init", "init <project-id> [--yes]"],
   ["tasks", "tasks [--project <id>] [--json]"],
+  ["sessions", "sessions [--json]"],
+  ["sources", "sources [--json]"],
   ["check", "task check <ref> | --file <md> [--json]"],
   ["create", "task create --project <id> --title <t> --file <md> --size s|m --priority p0|p1|p2"],
   ["move", "task move <ref> backlog|ready|doing|blocked [--reason <text>] [--force]"],
   ["review", "task review <ref> pass|changes --note <text>"],
+  ["pr", "pr <ref> [--json]"],
   ["run", "run [--wait <s>] [--ignore-memory] -- <command>"],
   ["locks", "locks [--json]"],
   ["standup", "standup [--since 24h] [--json]"],
@@ -69,6 +76,14 @@ async function dispatch(args: string[]): Promise<number> {
     }
     case "tasks":
       return tasks(loadConfig(), rest);
+    case "sessions":
+      return sessions(loadConfig(), rest);
+    case "sources":
+      return sources(loadConfig(), rest);
+    case "pr":
+      return pr(loadConfig(), rest);
+    case "hook":
+      return hook(rest);
     case "task":
       return task(loadConfig, rest);
     case "run":

@@ -1,13 +1,16 @@
 import { readyOrder, runningProjects } from "./next.ts";
+import type { SessionInfo } from "./sessions.ts";
 import { hasFouledOut } from "./task.ts";
 import type { Config, Message, Project, Task, TaskStatus } from "./types.ts";
 
-export type NeedKind = "memory" | "blocked" | "agent_input" | "merge" | "fouls" | "review" | "stale";
-export type NeedAction = "reply" | "open_pr" | "open_task" | "open_checks" | "none";
+export type NeedKind = "memory" | "session_waiting" | "session_stopped" | "session_lost" | "blocked" | "agent_input" | "merge" | "fouls" | "review" | "stale";
+export type NeedAction = "reply" | "open_pr" | "open_task" | "open_checks" | "open_session" | "none";
 
 export interface Need {
   kind: NeedKind;
   ref: string | null;
+  /** Key of the session, when the line is about one. */
+  session: string | null;
   detail: Message;
   action: NeedAction;
 }
@@ -54,12 +57,22 @@ export function countsOf(tasks: readonly Task[], now: Date): Counts {
 export const isStale = (task: Task, staleHours: number, now: Date): boolean =>
   task.running && now.getTime() - Date.parse(task.since) > staleHours * 3_600_000;
 
+/** Sessions come sorted, the most urgent first. */
+function sessionNeeds(sessions: readonly SessionInfo[]): Need[] {
+  return sessions.flatMap((s): Need[] => {
+    if (s.status === "busy" || s.status === "idle") return [];
+    const why = s.status === "waiting" ? (s.waitingFor ?? "other") : s.status === "stopped" ? (s.problem ?? "unknown") : s.status;
+    const kind = s.status === "waiting" ? "session_waiting" : s.status === "lost" ? "session_lost" : "session_stopped";
+    return [{ kind, ref: null, session: s.key, detail: { code: `need.session.${why}`, params: { name: s.name ?? s.folder } }, action: "open_session" }];
+  });
+}
+
 /** The "Needs you" list. A task appears once, under its first matching reason. */
 export function needsOf(
   tasks: readonly Task[],
   limits: Config["limits"],
   now: Date,
-  extra: { memoryWaiting: number; agentInput: readonly string[] },
+  extra: { memoryWaiting: number; agentInput: readonly string[]; sessions: readonly SessionInfo[] },
 ): Need[] {
   const oldest = [...tasks].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
   const seen = new Set<string>();
@@ -67,11 +80,12 @@ export function needsOf(
     oldest.flatMap((t) => {
       if (seen.has(t.ref) || !match(t)) return [];
       seen.add(t.ref);
-      return [{ kind, ref: t.ref, detail: detail(t), action }];
+      return [{ kind, ref: t.ref, session: null, detail: detail(t), action }];
     });
-  const memory: Need[] = extra.memoryWaiting > 0 ? [{ kind: "memory", ref: null, detail: { code: "need.memory", params: { count: extra.memoryWaiting } }, action: "none" }] : [];
+  const memory: Need[] = extra.memoryWaiting > 0 ? [{ kind: "memory", ref: null, session: null, detail: { code: "need.memory", params: { count: extra.memoryWaiting } }, action: "none" }] : [];
   return [
     ...memory,
+    ...sessionNeeds(extra.sessions),
     ...pick("blocked", "reply", (t) => t.status === "blocked", (t) => (t.blockedReason ? { code: "need.blocked", params: { reason: t.blockedReason } } : { code: "need.blocked_no_reason" })),
     ...pick("agent_input", "open_task", (t) => t.status !== "done" && extra.agentInput.includes(t.ref), (t) => ({ code: "need.agent_input", params: { title: t.title } })),
     ...pick("merge", "open_pr", (t) => t.zone === "rim", (t) => ({ code: "need.merge", params: { title: t.title } })),

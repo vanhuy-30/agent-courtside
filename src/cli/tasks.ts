@@ -3,13 +3,16 @@ import { EXIT, CourtsideError } from "../adapters/errors.ts";
 import { heavyStatus } from "../adapters/heavy.ts";
 import { checkTask, createTask, loadBoard, moveTask, projectById, reviewTask, type Board } from "../adapters/service.ts";
 import { checkBody } from "../core/ready.ts";
-import type { Config, Message, Task, TaskStatus } from "../core/types.ts";
+import type { Config, Message, PrInfo, Task, TaskStatus } from "../core/types.ts";
 import { choice, parse, required } from "./args.ts";
 import { plain, print, printError, printJson, say, sayDuration, sayMessage } from "./say.ts";
 
 const ORDER: readonly TaskStatus[] = ["blocked", "review", "doing", "ready", "backlog", "done"];
 const list = (messages: readonly Message[]): void => messages.forEach((m) => print(`  - ${sayMessage(m)}`));
 export const withText = (messages: readonly Message[]) => messages.map((m) => ({ code: m.code, params: m.params ?? {}, message: sayMessage(m) }));
+
+/** Agents read this list, and `courtside pr` has the details. */
+const withoutPack = ({ pack: _pack, ...pr }: PrInfo): Omit<PrInfo, "pack"> => pr;
 
 export function printBoardErrors(board: Board): void {
   for (const e of board.errors) printError(`! ${say("cli.tasks.failed", { repo: e.repo, error: sayMessage(e.error) })}`);
@@ -34,7 +37,7 @@ export async function tasks(config: Config, args: string[]): Promise<number> {
   const projects = values.project ? [projectById(config, values.project)] : config.projects;
   const board = await loadBoard(config, projects);
   if (values.json) {
-    printJson({ tasks: board.tasks.map((t) => ({ ...t, warnings: withText(t.warnings), readyProblems: withText(t.readyProblems) })), errors: board.errors.map((e) => ({ ...e, error: withText([e.error])[0] })) });
+    printJson({ tasks: board.tasks.map((t) => ({ ...t, pr: t.pr && withoutPack(t.pr), warnings: withText(t.warnings), readyProblems: withText(t.readyProblems) })), errors: board.errors.map((e) => ({ ...e, error: withText([e.error])[0] })) });
   } else {
     for (const status of ORDER) {
       const group = board.tasks.filter((t) => t.status === status);
@@ -121,7 +124,7 @@ async function move(config: Config, args: string[]): Promise<number> {
   const { values, positionals } = parse(args, { reason: { type: "string" }, force: { type: "boolean" }, json: { type: "boolean" } }, { names: ["ref", "status"] });
   const to = choice(positionals[1], ["backlog", "ready", "doing", "blocked"] as const, "<status>");
   const moved = await moveTask(config, positionals[0] as string, to, { reason: values.reason, force: values.force ?? false });
-  if (values.json) printJson({ ...moved, status: to });
+  if (values.json) printJson({ ref: moved.ref, title: moved.title, status: to });
   else print(say("cli.move.done", { ref: moved.ref, status: say(`status.${to}`) }));
   return EXIT.ok;
 }

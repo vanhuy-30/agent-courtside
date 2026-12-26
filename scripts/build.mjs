@@ -30,7 +30,7 @@ await buildUi({ logLevel: "warn", build: { outDir: resolve(out, "ui") } });
 
 // Licences of everything that ends up inside the bundle.
 const bundled = new Set(Object.keys(cli.metafile.inputs).map((f) => /node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(f)?.[1]).filter(Boolean));
-for (const name of ["react", "react-dom", "scheduler", "@fontsource/barlow", "@fontsource/barlow-condensed"]) bundled.add(name);
+for (const name of ["react", "react-dom", "scheduler", "three", "@fontsource/barlow", "@fontsource/barlow-condensed"]) bundled.add(name);
 const notices = [...bundled].sort().map((name) => {
   const dir = `node_modules/${name}`;
   const pkg = JSON.parse(readFileSync(`${dir}/package.json`, "utf8"));

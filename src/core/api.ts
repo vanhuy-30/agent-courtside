@@ -1,7 +1,10 @@
 /** What the local server and the browser say to each other. */
+import type { WorkSource } from "./draft.ts";
+import type { Effort, Kind, Launch, Model, Score } from "./history.ts";
 import type { NextResult } from "./next.ts";
+import type { Clash, SessionInfo } from "./sessions.ts";
 import type { Counts, Need, ProjectSummary } from "./summary.ts";
-import type { Language, Limits, Message, Task } from "./types.ts";
+import type { Language, Limits, Message, PullInfo, SourceTask, Task } from "./types.ts";
 
 export interface HeavyJob {
   /** Project code, or the folder name when the job belongs to no configured project. */
@@ -41,6 +44,8 @@ export interface BoardState {
   counts: Counts;
   projects: ProjectSummary[];
   tasks: Task[];
+  /** Open pull requests without a task, the newest first. */
+  pulls: PullInfo[];
   needs: Need[];
   bench: string[];
   next: NextResult;
@@ -49,6 +54,50 @@ export interface BoardState {
   agents: Record<string, AgentInfo>;
   /** Why there is no news from agent-orchestrator. Everything else still works. */
   agentsProblem: Message | null;
+  /** Claude Code sessions on this machine, the most urgent first. */
+  sessions: SessionInfo[];
+  clashes: Clash[];
+  /** May sessions be opened from here? */
+  canLaunch: boolean;
+  /** Sessions opened from Courtside, the newest first. */
+  launches: Launch[];
+  history: Score[];
+  sources: SourceState[];
+  /** Why sessions cannot be followed. Everything else still works. */
+  sessionsProblem: Message | null;
+}
+
+export interface SourceState {
+  id: string;
+  name: string;
+  /** From the last time it worked. */
+  tasks: SourceTask[];
+  /** Entries that could not be read. */
+  skipped: number;
+  problem: Message | null;
+  updatedAt: string | null;
+}
+
+/** What a person approved. The text is sent back whole, so what runs is what they read. */
+export interface LaunchRequest {
+  source: WorkSource;
+  projectId: string;
+  name: string;
+  kind: Kind;
+  size: "s" | "m";
+  risky: boolean;
+  model: Model;
+  effort: Effort;
+  prompt: string;
+  /** Go on although a limit is reached. */
+  force: boolean;
+}
+export const PROMPT_LIMIT = 100_000;
+
+/** The answer a hidden tab asks for. It costs no call to GitHub. */
+export interface SessionNews {
+  /** Null when nobody knows, which is not the same as none. */
+  sessions: SessionInfo[] | null;
 }
 
 export interface SetupState {

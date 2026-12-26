@@ -41,6 +41,14 @@ export interface RawReview {
   commit: string | null;
 }
 
+export interface RawFile {
+  path: string;
+  additions: number;
+  deletions: number;
+  /** Upper-case GitHub value, such as ADDED or DELETED. */
+  change: string;
+}
+
 export interface RawPr {
   id: string;
   repo: string;
@@ -56,8 +64,16 @@ export interface RawPr {
   defaultBranch: string;
   createdAt: string;
   readyAt: string | null;
+  updatedAt: string;
+  author: string;
   commits: RawCommit[];
   reviews: RawReview[];
+  body: string;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  /** At most the first 100. */
+  files: RawFile[];
 }
 
 export interface LabelEvent {
@@ -88,6 +104,30 @@ export interface RawIssue {
 
 // ---- Computed data ----
 
+export type RiskGroup = "secrets" | "auth" | "money" | "data" | "permissions" | "build" | "dependencies";
+
+export interface ReviewPack {
+  files: number;
+  additions: number;
+  deletions: number;
+  /** Changed lines without lockfiles and generated files. */
+  lines: number;
+  /** Files GitHub did not list, so nothing is known about them. */
+  unlisted: number;
+  /** Files to read first, by the kind of harm a mistake could do. */
+  risks: { group: RiskGroup; files: string[] }[];
+  /** Null when the task does not say which files it may touch. */
+  outOfScope: string[] | null;
+  tests: { changed: number; removed: string[]; missing: boolean };
+  /** "Verify with" of the task. Mentioned in the pull request does not prove that it passed. */
+  commands: { text: string; mentioned: boolean }[];
+  doneWhen: string[];
+  /** The words of the author. */
+  summary: string;
+  /** Is a review by a second session worth its tokens? */
+  separateReview: boolean;
+}
+
 export interface PrInfo {
   number: number;
   repo: string;
@@ -102,6 +142,15 @@ export interface PrInfo {
   fouls: number;
   fouledOut: boolean;
   failingChecks: string[];
+  pack: ReviewPack;
+}
+
+/** An open pull request that belongs to no task. */
+export interface PullInfo {
+  projectId: string;
+  pr: PrInfo;
+  author: string;
+  updatedAt: string;
 }
 
 export interface Task {
@@ -157,6 +206,27 @@ export interface Project {
   active: boolean;
 }
 
+export interface Source {
+  id: string;
+  name: string;
+  /** Path of the connector. */
+  command: string;
+  /** For tasks that name no project. */
+  project: string | null;
+}
+
+/** A task from another tool. Its text was written by anyone who can use that tool. */
+export interface SourceTask {
+  sourceId: string;
+  id: string;
+  title: string;
+  body: string;
+  /** In the words of the tool. */
+  status: string | null;
+  url: string | null;
+  projectId: string | null;
+}
+
 export type Language = "vi" | "en";
 
 export interface Config {
@@ -164,4 +234,8 @@ export interface Config {
   limits: Limits;
   projects: Project[];
   ao: { enabled: boolean };
+  /** Programs of the person that print tasks from other tools. */
+  sources: Source[];
+  /** `command` names the Claude Code program when Courtside cannot find it. */
+  sessions: { enabled: boolean; command: string | null };
 }

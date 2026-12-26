@@ -1,39 +1,47 @@
+import type { SessionInfo } from "../../core/sessions.ts";
 import type { Need } from "../../core/summary.ts";
 import type { Task } from "../../core/types.ts";
 import { useBoard } from "../context.ts";
 import { useWords } from "../i18n.ts";
 import { Link, taskAddress, useAddress } from "../router.tsx";
-import { Tag } from "./parts.tsx";
+import { Face, Place, Tag } from "./parts.tsx";
+import { SessionAction } from "./Sessions.tsx";
 
 export function Needs() {
   const { t } = useWords();
-  const { needs, tasks } = useBoard().state;
+  const { needs, tasks, sessions } = useBoard().state;
   return (
     <aside className="panel need" aria-labelledby="needs-title">
       <h2 id="needs-title">{t("ui.needs", { count: needs.length })}</h2>
       {needs.length === 0 && <p className="nothing muted">{t("ui.needs_none")}</p>}
       <ol>
         {needs.map((need) => (
-          <NeedLine key={need.ref ?? need.kind} need={need} task={tasks.find((x) => x.ref === need.ref)} />
+          <NeedLine key={need.session ?? need.ref ?? need.kind} need={need} task={tasks.find((x) => x.ref === need.ref)} session={sessions.find((s) => s.key === need.session)} />
         ))}
       </ol>
     </aside>
   );
 }
 
-function NeedLine({ need, task }: { need: Need; task: Task | undefined }) {
+function NeedLine({ need, task, session }: { need: Need; task: Task | undefined; session: SessionInfo | undefined }) {
   const { t, message, since } = useWords();
   const why = need.kind === "fouls" ? t("ui.need.fouls", { count: task?.pr?.fouls ?? 0 }) : t(`ui.need.${need.kind}`);
   const causes = [...(task?.pr?.failingChecks.slice(0, 3) ?? []), ...(task?.pr?.review === "changes" ? [t("review.changes")] : [])];
   return (
-    <li>
-      {task && <Tag task={task} />} <span className="why">{why}</span>
-      <p>
-        {message(need.detail)}
-        {need.kind === "fouls" && causes.length > 0 && ` (${causes.join(", ")})`}
-        {task && (need.kind === "review" || need.kind === "stale" || need.kind === "merge") && <span className="muted"> · {since(task.since)}</span>}
-      </p>
-      {task && <Action need={need} task={task} />}
+    <li data-person={need.session ?? need.ref}>
+      {(task ?? session) && <Face projectId={task?.projectId ?? session?.projectId ?? null} />}
+      <div>
+        {task && <Tag task={task} />}
+        {session && <Place projectId={session.projectId} folder={session.folder} />} <span className="why">{why}</span>
+        <p>
+          {message(need.detail)}
+          {need.kind === "fouls" && causes.length > 0 && ` (${causes.join(", ")})`}
+          {task && (need.kind === "review" || need.kind === "stale" || need.kind === "merge") && <span className="muted"> · {since(task.since)}</span>}
+          {session?.since && <span className="muted"> · {since(session.since)}</span>}
+        </p>
+        {session && <SessionAction session={session} />}
+        {task && <Action need={need} task={task} />}
+      </div>
     </li>
   );
 }

@@ -1,7 +1,7 @@
 import { ago, body, issue, mockupState, sha, type FakeState } from "../fixtures/world.ts";
 import { expect, expectAccessible, expectNoSideways, test } from "./app.ts";
 
-/** Four tasks in every zone, with long titles: the most the court has to hold. */
+/** Four tasks in every zone, with long titles: more than the first page lists. */
 function crowded(): FakeState {
   const title = "Một tiêu đề rất dài để kiểm tra chữ có đè lên nhau hay không";
   const issues = [1, 2, 3, 4].flatMap((i) => {
@@ -13,7 +13,7 @@ function crowded(): FakeState {
 
 test("every page is accessible and fits the screen", async ({ open }) => {
   const { page, url } = await open();
-  for (const [path, landmark] of [["/", ".court"], ["/board", ".board"], ["/projects", "table"], ["/?task=acme/orders-api/18", ".controls"], ["/board?task=acme/shop-app/57", ".controls"]] as const) {
+  for (const [path, landmark] of [["/", ".work"], ["/board", ".board"], ["/projects", "table"], ["/?task=acme/orders-api/18", ".controls"], ["/board?task=acme/shop-app/57", ".controls"]] as const) {
     await page.goto(url + path);
     await expect(page.locator(landmark)).toBeVisible();
     await expectAccessible(page);
@@ -21,31 +21,26 @@ test("every page is accessible and fits the screen", async ({ open }) => {
   }
 });
 
-test("a full court stays readable and accessible", async ({ open, page }) => {
+test("the first page stays readable with many tasks, at every width", async ({ open, page }) => {
   await open("/", { state: crowded() });
-  await expect(page.locator(".p")).toHaveCount(16);
-  await expect(page.getByRole("link", { name: "+1 task" })).toHaveAttribute("href", "/board?zone=perimeter");
+  await expect(page.locator(".work li")).toHaveCount(8);
+  await expect(page.getByRole("link", { name: "+9 task" })).toHaveAttribute("href", "/board");
   await expectAccessible(page);
   const { width } = page.viewportSize() ?? { width: 0 };
-  for (const w of width > 1000 ? [1440, 1200, 1081, 1080, 900, 721] : [720, 390, 320]) {
+  for (const w of width > 1000 ? [1440, 1200, 1181, 1180, 900, 721] : [720, 390, 320]) {
     await page.setViewportSize({ width: w, height: 1000 });
     await expectNoSideways(page);
     const overlaps = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll(".p, .zone")].map((e) => ({ name: e.textContent, box: e.getBoundingClientRect() }));
-      const court = document.querySelector(".court")?.getBoundingClientRect() as DOMRect;
-      const outside = boxes.filter(({ box }) => box.left < court.left - 1 || box.right > court.right + 1 || box.bottom > court.bottom + 1).map((b) => `${b.name} leaves the court`);
-      const pairs = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.box.left < b.box.right - 1 && b.box.left < a.box.right - 1 && a.box.top < b.box.bottom - 1 && b.box.top < a.box.bottom - 1).map((b) => `${a.name} over ${b.name}`));
-      return [...outside, ...pairs];
+      const boxes = [...document.querySelectorAll(".columns .panel")].map((e) => ({ name: e.querySelector("h2")?.textContent, box: e.getBoundingClientRect() }));
+      return boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.box.left < b.box.right - 1 && b.box.left < a.box.right - 1 && a.box.top < b.box.bottom - 1 && b.box.top < a.box.bottom - 1).map((b) => `${a.name} over ${b.name}`));
     });
     expect(overlaps, `at ${w} px`).toEqual([]);
   }
 });
 
-test("+n opens the board with only that zone", async ({ open, page }) => {
-  await open("/", { state: crowded() });
-  await page.getByRole("link", { name: "+1 task" }).click();
+test("the board can show only one zone", async ({ open, page }) => {
+  await open("/board?zone=perimeter", { state: crowded() });
   await expect(page.locator(".card")).toHaveCount(5);
-  await expect(page.locator(".card").first()).toBeInViewport();
   await expectAccessible(page);
   await page.getByRole("button", { name: "Mọi khu vực" }).click();
   await expect(page.locator(".card")).toHaveCount(17);

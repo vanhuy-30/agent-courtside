@@ -60,8 +60,12 @@ const prNode = (repo, repoState, pr) => ({
   headRefName: pr.head ?? `task-${pr.number}`,
   headRefOid: pr.commits?.at(-1)?.oid ?? "0".repeat(40),
   createdAt: pr.createdAt,
+  updatedAt: pr.updatedAt ?? pr.createdAt,
+  author: { login: pr.author ?? "coach" },
   repository: { nameWithOwner: repo, defaultBranchRef: { name: repoState.defaultBranch ?? "main" } },
 });
+
+const allPrs = (repoState) => [...Object.values(repoState.issues).flatMap((i) => i.prs ?? []), ...(repoState.pulls ?? [])];
 
 const issueNode = (repo, repoState, issue) => ({
   number: issue.number,
@@ -99,9 +103,15 @@ function graphql({ query, variables }) {
   if (operation === "PrDetails") {
     const nodes = variables.ids.map((id) => {
       const [repo, number] = id.split("!");
-      const pr = Object.values(state.repos[repo].issues).flatMap((i) => i.prs ?? []).find((p) => p.number === Number(number));
+      const pr = allPrs(state.repos[repo]).find((p) => p.number === Number(number));
+      const files = (pr.files ?? []).map((f) => ({ path: f.path, additions: f.additions ?? 10, deletions: f.deletions ?? 0, changeType: f.change ?? "MODIFIED" }));
       return {
         id,
+        body: pr.body ?? "",
+        additions: files.reduce((n, f) => n + f.additions, 0),
+        deletions: files.reduce((n, f) => n + f.deletions, 0),
+        changedFiles: pr.changedFiles ?? files.length,
+        files: { nodes: files.slice(0, 100) },
         timelineItems: { nodes: pr.readyAt ? [{ createdAt: pr.readyAt }] : [] },
         reviews: { nodes: (pr.reviews ?? []).map((r) => ({ state: r.state, authorAssociation: r.association ?? "MEMBER", submittedAt: r.at, author: { login: r.author ?? "reviewer" }, commit: { oid: r.commit } })) },
         commits: { nodes: (pr.commits ?? []).map((c) => ({ commit: { id: `c-${c.oid}`, oid: c.oid, committedDate: c.at, statusCheckRollup: c.contexts?.length ? { contexts: page(c.contexts.map(contextNode), null, 100) } : null } })) },
@@ -123,6 +133,7 @@ function graphql({ query, variables }) {
     if (!issue) fail(`GraphQL: Could not resolve to an Issue with the number of ${variables.number}. (repository.issue)`);
     return { rateLimit, repository: { issue: operation === "OneIssue" ? issueNode(repo, repoState, issue) : { comments: { nodes: (issue.comments ?? []).map((c) => ({ body: c.body, authorAssociation: c.association ?? "OWNER", createdAt: c.at ?? now() })) } } } };
   }
+  if (operation === "OpenPulls") return { rateLimit, repository: { pullRequests: { nodes: allPrs(repoState).filter((p) => (p.state ?? "OPEN") === "OPEN").map((p) => prNode(repo, repoState, p)) } } };
   const wanted = operation === "OpenIssues" ? "OPEN" : "CLOSED";
   const issues = Object.values(repoState.issues).filter((i) => (i.state ?? "OPEN") === wanted && i.labels.some((l) => variables.labels.includes(l)) && (!variables.since || (i.updatedAt ?? i.createdAt) >= variables.since));
   return { rateLimit, repository: { issues: page(issues.map((i) => issueNode(repo, repoState, i)), variables.after, 50) } };

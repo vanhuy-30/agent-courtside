@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkReady, dependsOn, filesInScope } from "../../src/core/ready.ts";
 import { body } from "../fixtures/world.ts";
 
-const ok = { body: body("src/**"), size: "s" as const, authorAssociation: "OWNER" };
+const ok = { body: body("src/**"), size: "m" as const, authorAssociation: "OWNER" };
 const without = (section: string) => ok.body.replace(new RegExp(`## ${section}\\n[^#]*`), "");
 const emptied = (section: string, left = "") => ok.body.replace(new RegExp(`(## ${section}\\n)[^#]*`), `$1${left}\n`);
 
@@ -11,6 +11,14 @@ describe("Ready rules", () => {
   it.each(["Goal", "Files in scope", "Done when", "Verify with"])("refuses when %s is missing or empty", (section) => {
     expect(checkReady({ ...ok, body: without(section) })).toEqual([{ code: "ready.missing_section", params: { section } }]);
     for (const left of ["", "- [ ] ", "-", "<!-- hint -->"]) expect(checkReady({ ...ok, body: emptied(section, left) })).toEqual([{ code: "ready.empty_section", params: { section } }]);
+  });
+  it("asks a small task for its goal only", () => {
+    const small = { ...ok, size: "s" as const };
+    for (const text of [without("Done when"), "## Goal\nNút Lưu bấm được", "Nút Lưu bị che trên màn hình nhỏ"]) expect(checkReady({ ...small, body: text })).toEqual([]);
+    for (const text of ["", "- [ ] ", "<!-- hint -->"]) expect(checkReady({ ...small, body: text })).toEqual([{ code: "ready.missing_section", params: { section: "Goal" } }]);
+    expect(checkReady({ ...small, body: "## Goal\n\n## Done when\n- xong" })).toEqual([{ code: "ready.empty_section", params: { section: "Goal" } }]);
+    // The form was used, so the goal belongs under its heading.
+    expect(checkReady({ ...small, body: without("Goal") })).toEqual([{ code: "ready.missing_section", params: { section: "Goal" } }]);
   });
   it("refuses size L and no size", () => {
     expect(checkReady({ ...ok, size: "l" })).toEqual([{ code: "ready.too_large" }]);

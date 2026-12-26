@@ -46,6 +46,14 @@ export function patternsOverlap(a: string, b: string): boolean {
   return x === null || y === null || segmentsMeet(x, y);
 }
 
+/** Is this file covered by the scope? Null when a pattern is prose that nobody can compare. */
+export function inScope(path: string, scope: readonly string[]): boolean | null {
+  const file = path.toLowerCase().split("/");
+  const patterns = scope.map(normalize);
+  if (patterns.some((p) => p !== null && segmentsMeet(p, file))) return true;
+  return patterns.includes(null) ? null : false;
+}
+
 /** A task without a readable scope might touch anything. */
 export function scopesOverlap(a: readonly string[], b: readonly string[]): boolean {
   if (a.length === 0 || b.length === 0) return true;

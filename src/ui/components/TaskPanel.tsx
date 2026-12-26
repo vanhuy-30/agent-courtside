@@ -4,10 +4,11 @@ import { assignmentSheet } from "../../core/sheet.ts";
 import type { Task } from "../../core/types.ts";
 import { useBoard } from "../context.ts";
 import { useWords } from "../i18n.ts";
-import { closePanel, openTaskRef, useAddress } from "../router.tsx";
+import { closePanel, draftAddress, Link, openTaskRef, useAddress } from "../router.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { FailureNotice } from "./Notices.tsx";
+import { Pack } from "./Pack.tsx";
 import { CopyButton, Tag } from "./parts.tsx";
 import { Reason } from "./Reason.tsx";
 
@@ -35,7 +36,11 @@ function Details({ task, asking }: { task: Task; asking: boolean }) {
   const { t, message, since } = useWords();
   const board = useBoard();
   const agent = board.state.agents[task.ref];
+  const sessions = board.state.sessions.filter((s) => s.taskRef === task.ref);
   const skipped = board.state.next.skipped.find((s) => s.ref === task.ref);
+  const address = useAddress();
+  // Work with an open pull request already has its session. Changes to it belong there.
+  const canStart = board.state.canLaunch && task.pr === null && task.readyProblems.length === 0 && ["backlog", "ready", "doing"].includes(task.status);
   const title = useRef<HTMLHeadingElement>(null);
   const busy = board.locked || board.pending.has(task.ref);
   return (
@@ -82,13 +87,28 @@ function Details({ task, asking }: { task: Task; asking: boolean }) {
             {agent.lastActivity && ` · ${t("time.ago", { time: since(agent.lastActivity) })}`}
           </Fact>
         )}
+        {sessions.length > 0 && (
+          <Fact name={t("ui.fact.sessions")}>
+            {sessions.map((s) => (
+              <div key={s.key}>
+                {s.name ?? t("session.unnamed")} · {t(`session.status.${s.status}`)}
+              </div>
+            ))}
+          </Fact>
+        )}
       </dl>
       <div className="row">
-        <CopyButton text={assignmentSheet(task)} label={t("ui.copy_sheet")} className="act strong" />
+        {canStart && (
+          <Link className="act strong" href={draftAddress(address, { kind: "task", ref: task.ref })} panel>
+            {t("ui.draft.make_task")}
+          </Link>
+        )}
+        <CopyButton text={assignmentSheet(task)} label={t("ui.copy_sheet")} className={canStart ? "act" : "act strong"} />
         <a className="act" href={task.url} target="_blank" rel="noreferrer">
           {t("ui.open_issue")}
         </a>
       </div>
+      {task.pr && <Pack pr={task.pr} task={task} />}
       {task.status !== "done" && <Controls task={task} onMoved={() => title.current?.focus()} />}
       {skipped && (
         <section>

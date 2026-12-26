@@ -1,15 +1,17 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import type { BoardState } from "../core/api.ts";
-import { Bench } from "./components/Bench.tsx";
-import { Court } from "./components/Court.tsx";
+import { DraftPanel } from "./components/Draft.tsx";
+import { Home } from "./components/Home.tsx";
 import { Kanban } from "./components/Kanban.tsx";
-import { Needs } from "./components/Needs.tsx";
 import { NoTasks, Notices, Setup } from "./components/Notices.tsx";
-import { Scoreboard } from "./components/Scoreboard.tsx";
+import { PullPanel } from "./components/Pulls.tsx";
 import { Season } from "./components/Season.tsx";
+import { Sessions } from "./components/Sessions.tsx";
+import { Sources } from "./components/Sources.tsx";
 import { TaskPanel } from "./components/TaskPanel.tsx";
 import { BoardProvider } from "./context.ts";
 import { preferredLanguage, useWords, wordsFor, WordsProvider } from "./i18n.ts";
+import { useNotifications } from "./notify.ts";
 import { Link, useAddress } from "./router.tsx";
 import { useStore, type Store } from "./store.ts";
 
@@ -26,8 +28,9 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+  const words = useMemo(() => wordsFor(language), [language]);
   return (
-    <WordsProvider value={wordsFor(language)}>
+    <WordsProvider value={words}>
       <div className="wrap">
         {state?.kind === "board" ? <Main store={store} state={state} /> : <Start store={store} />}
       </div>
@@ -48,7 +51,9 @@ function Start({ store }: { store: Store }) {
 }
 
 function Main({ store, state }: { store: Store; state: BoardState }) {
-  const { t } = useWords();
+  const words = useWords();
+  const { t } = words;
+  const notifications = useNotifications(state, words);
   const { pathname } = useAddress();
   const page = PAGES.find((p) => p.path === pathname) ?? PAGES[0];
   useEffect(() => {
@@ -74,30 +79,23 @@ function Main({ store, state }: { store: Store; state: BoardState }) {
       <Notices />
       <main>
         {noData ? (
-          <p role="status">{t(state.refreshing ? "ui.loading" : "ui.no_data")}</p>
+          <>
+            <p role="status">{t(state.refreshing ? "ui.loading" : "ui.no_data")}</p>
+            {/* Sessions come from this machine, so they are known even when GitHub is not. */}
+            {state.sessions.length > 0 && <Sessions notifications={notifications} />}
+            <Sources />
+          </>
         ) : page.path === "/board" ? (
           empty ? <NoTasks /> : <Kanban />
         ) : page.path === "/projects" ? (
           <Season />
         ) : (
-          <>
-            <h2 className="hidden">{t("ui.nav.court")}</h2>
-            <Scoreboard />
-            {empty ? (
-              <NoTasks />
-            ) : (
-              <>
-                <div className="main">
-                  <Needs />
-                  <Court />
-                </div>
-                <Bench />
-              </>
-            )}
-          </>
+          <Home notifications={notifications} empty={empty} />
         )}
       </main>
       <TaskPanel />
+      <PullPanel />
+      <DraftPanel />
     </BoardProvider>
   );
 }

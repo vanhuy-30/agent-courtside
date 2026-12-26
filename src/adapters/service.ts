@@ -1,11 +1,12 @@
 /** What the CLI and the local server both do. Rules live in src/core; this file connects them to GitHub. */
 import { label, PRIORITIES, sizeOf, STATUS_LABELS, statusLabelsOf } from "../core/labels.ts";
 import { capacityProblems, type DependencyState } from "../core/next.ts";
+import { describePr } from "../core/pr.ts";
 import { checkReady } from "../core/ready.ts";
 import { isRepoRef, parseRef, refKey, sameRepo, type Ref } from "../core/refs.ts";
 import { closedSince } from "../core/summary.ts";
 import { buildTask } from "../core/task.ts";
-import type { Config, Message, Priority, Project, RawIssue, Size, StatusLabel, Task } from "../core/types.ts";
+import type { Config, Message, Priority, Project, PullInfo, RawIssue, Size, StatusLabel, Task } from "../core/types.ts";
 import { CourtsideError, EXIT, toMessage } from "./errors.ts";
 import * as github from "./github.ts";
 import { locksDir } from "./home.ts";
@@ -19,14 +20,20 @@ export interface RepoError {
 
 export interface Board {
   tasks: Task[];
+  /** Open pull requests without a task. */
+  pulls: PullInfo[];
   errors: RepoError[];
 }
 
 const toTask = (issue: RawIssue, project: Project, config: Config): Task | null => buildTask(issue, project.id, config.limits.fouls_before_stop, config.projects);
 
-export async function loadProject(project: Project, config: Config, closedFrom: Date): Promise<Task[]> {
+export async function loadProject(project: Project, config: Config, closedFrom: Date): Promise<Omit<Board, "errors">> {
   const issues = await github.fetchRepo(project.repo, closedFrom);
-  return issues.map((i) => toTask(i, project, config)).filter((t): t is Task => t !== null);
+  const pulls = await github.fetchPulls(project.repo, issues);
+  return {
+    tasks: issues.map((i) => toTask(i, project, config)).filter((t): t is Task => t !== null),
+    pulls: pulls.map((p) => ({ projectId: project.id, pr: describePr(p, config.limits.fouls_before_stop, null), author: p.author, updatedAt: p.updatedAt })),
+  };
 }
 
 /** Loads every project at once. A repo that fails is reported and does not affect the others. */
@@ -34,13 +41,13 @@ export async function loadBoard(config: Config, projects: readonly Project[] = c
   const results = await Promise.all(
     projects.map(async (project): Promise<Board> => {
       try {
-        return { tasks: await loadProject(project, config, closedFrom), errors: [] };
+        return { ...(await loadProject(project, config, closedFrom)), errors: [] };
       } catch (error) {
-        return { tasks: [], errors: [{ projectId: project.id, repo: project.repo, error: toMessage(error) }] };
+        return { tasks: [], pulls: [], errors: [{ projectId: project.id, repo: project.repo, error: toMessage(error) }] };
       }
     }),
   );
-  return { tasks: results.flatMap((r) => r.tasks), errors: results.flatMap((r) => r.errors) };
+  return { tasks: results.flatMap((r) => r.tasks), pulls: results.flatMap((r) => r.pulls), errors: results.flatMap((r) => r.errors) };
 }
 
 /** Looks up dependencies of ready tasks that are not on the board, such as issues closed long ago. */
@@ -87,12 +94,19 @@ export interface MoveOptions {
   force?: boolean;
 }
 
-export async function moveTask(config: Config, text: string, to: StatusLabel, options: MoveOptions = {}): Promise<{ ref: string; title: string }> {
+export interface Moved {
+  ref: string;
+  title: string;
+  /** Where it was before. */
+  from: StatusLabel | null;
+}
+
+export async function moveTask(config: Config, text: string, to: StatusLabel, options: MoveOptions = {}): Promise<Moved> {
   const { ref, project } = resolveRef(config, text);
   const reason = options.reason?.trim();
   if (to === "blocked" && !reason) throw new CourtsideError("error.reason_required", {}, EXIT.usage);
 
-  const move = async (): Promise<{ ref: string; title: string }> => {
+  const move = async (): Promise<Moved> => {
     const issue = await github.fetchIssue(ref);
     const name = `${ref.repo}#${ref.number}`;
     if (issue.state === "CLOSED") throw new CourtsideError("error.issue_closed", { ref: name }, EXIT.notEligible);
@@ -107,7 +121,7 @@ export async function moveTask(config: Config, text: string, to: StatusLabel, op
 
     if (reason) await github.comment(ref, to === "blocked" ? `${github.BLOCKED_MARK}\n**Blocked:** ${reason}` : reason);
     await github.swapLabel(ref, issue.labels, STATUS_LABELS, to);
-    return { ref: name, title: issue.title };
+    return { ref: name, title: issue.title, from: current[0] ?? null };
   };
   // Two agents that start at the same moment must not both take the last place.
   return to === "doing" ? exclusively(locksDir(), "moves", move) : move();
