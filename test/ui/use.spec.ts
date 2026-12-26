@@ -1,13 +1,10 @@
 import { ago, mockupState, sha } from "../fixtures/world.ts";
 import { expect, expectAccessible, test } from "./app.ts";
 
-test("the court tells the same story as the mockup", async ({ open, page }) => {
+test("the lists tell the same story as the mockup, closest to the merge first", async ({ open, page }) => {
   await open();
-  const zone = (name: string) => page.getByRole("region", { name });
-  await expect(zone("Đang code").getByRole("listitem")).toHaveText([/42.*1 giờ 10 phút/, /19.*25 phút/]);
-  await expect(zone("Đang kiểm tra").getByRole("listitem")).toHaveText([/57.*CI fail, 2 lỗi/]);
-  await expect(zone("Chờ review").getByRole("listitem")).toHaveText([/31/]);
-  await expect(zone("Chờ merge").getByRole("listitem")).toHaveText([/16/]);
+  const work = page.getByRole("region", { name: "Đang làm (5)" });
+  await expect(work.getByRole("listitem")).toHaveText([/#16.*Chờ merge/, /#31.*Chờ review/, /#57.*CI fail, 2 lỗi.*Đang kiểm tra/, /#42.*1 giờ 10 phút.*Đang code/, /#19.*25 phút.*Đang code/]);
   const needs = page.getByRole("complementary", { name: "Cần bạn (4)" });
   await expect(needs.getByRole("listitem")).toHaveText([/API #18.*Hội ý.*Ai chịu phí.*Trả lời/, /API #16.*Chờ merge.*Mở PR/, /SHOP #57.*2 lỗi.*Xem lỗi/, /SHOP #31.*Chờ review.*Mở PR/]);
   for (const line of await needs.getByRole("listitem").all()) await expect(line.locator("a, button")).toHaveCount(1);
@@ -44,9 +41,9 @@ test("everything works with the keyboard alone", async ({ open, page }) => {
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByRole("link", { name: "Hoàn tiền một phần" })).toBeFocused();
   // Change the page.
-  await page.getByRole("link", { name: "Courtside" }).or(page.getByRole("link", { name: "Sân đấu" })).focus();
+  await page.getByRole("link", { name: "Courtside" }).or(page.getByRole("link", { name: "Khu phố" })).focus();
   await page.keyboard.press("Enter");
-  await expect(page.locator(".court")).toBeVisible();
+  await expect(page.locator(".work")).toBeVisible();
 });
 
 test("dragging moves a card, and Blocked asks for a reason first", async ({ open, page }) => {
@@ -170,40 +167,29 @@ test("the browser's Back button closes the panel", async ({ open, page }) => {
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(page.locator(".court")).toBeVisible();
+  await expect(page.locator(".work")).toBeVisible();
 });
 
-for (const motion of ["no-preference", "reduce"] as const) {
-  test(`a player ${motion === "reduce" ? "jumps" : "slides"} to its new zone with motion set to ${motion}`, async ({ open, page }) => {
-    await page.emulateMedia({ reducedMotion: motion });
-    await page.addInitScript(() => {
-      const seen: number[] = [];
-      Object.assign(window, { seen });
-      const animate = Element.prototype.animate;
-      Element.prototype.animate = function (frames, options) {
-        seen.push(Number((options as KeyframeAnimationOptions).duration));
-        return animate.call(this, frames, options);
-      };
-    });
-    const { world } = await open();
-    await expect(page.locator(".court")).toBeVisible();
-    world.write((s) => Object.assign(s.repos["acme/shop-app"]?.issues[42] ?? {}, { prs: [{ number: 142, createdAt: ago(1), commits: [{ oid: sha("42a"), at: ago(1), contexts: [] }] }] }));
-    await page.getByRole("button", { name: "Cập nhật" }).click();
-    await expect(page.getByRole("region", { name: "Chờ review" }).getByRole("link", { name: /Sửa tổng tiền/ })).toBeVisible();
-    const durations = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
-    if (motion === "reduce") expect(durations).toEqual([]);
-    else {
-      expect(durations).toHaveLength(1);
-      expect(durations[0]).toBeLessThan(400);
-    }
-  });
-}
+test("a task moves on in the list, and the page says what happened", async ({ open, page }) => {
+  const { world } = await open();
+  const line = page.getByRole("region", { name: /^Đang làm/ }).getByRole("listitem").filter({ hasText: "Sửa tổng tiền" });
+  await expect(line).toContainText("Đang code");
+  const now = page.getByRole("region", { name: "Vừa xảy ra" });
+  await expect(now.getByRole("status")).toHaveText("4 việc cần bạn, 0 phiên đang chạy");
+  world.write((s) => Object.assign(s.repos["acme/shop-app"]?.issues[42] ?? {}, { prs: [{ number: 142, createdAt: ago(1), commits: [{ oid: sha("42a"), at: ago(1), contexts: [] }] }] }));
+  await page.getByRole("button", { name: "Cập nhật" }).click();
+  await expect(line).toContainText("Chờ review");
+  await expect(now.getByRole("status")).toHaveText("SHOP #42 chờ bạn xem: Sửa tổng tiền giỏ hàng");
+  await now.getByText("Nhật ký").click();
+  await expect(now.getByRole("listitem")).toHaveCount(1);
+  await expectAccessible(page);
+});
 
 test("speaks English when the config says so", async ({ open, page }) => {
   await open("/", { language: "en" });
   await expect(page.getByRole("complementary", { name: "Needs you (4)" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page).toHaveTitle("Court · Courtside");
+  await expect(page).toHaveTitle("Street · Courtside");
 });
 
 test("the panel names the agent, and a waiting agent is listed after Blocked", async ({ open, page }) => {
@@ -219,7 +205,7 @@ test("the panel names the agent, and a waiting agent is listed after Blocked", a
 test("the board says so when agent-orchestrator does not answer", async ({ open, page }) => {
   await open("/", { ao: true });
   await expect(page.getByText(/Không đọc được agent-orchestrator/)).toBeVisible();
-  await expect(page.locator(".p")).toHaveCount(5);
+  await expect(page.locator(".work li")).toHaveCount(5);
   await expectAccessible(page);
 });
 

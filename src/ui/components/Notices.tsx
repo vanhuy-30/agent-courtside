@@ -3,17 +3,7 @@ import { useBoard } from "../context.ts";
 import { useWords } from "../i18n.ts";
 import { openTaskRef, useAddress } from "../router.tsx";
 import type { Failure } from "../store.ts";
-import { CopyButton } from "./parts.tsx";
-
-function Command({ text }: { text: string }) {
-  const { t } = useWords();
-  return (
-    <span className="command">
-      <code>{text}</code>
-      <CopyButton text={text} label={t("ui.copy")} />
-    </span>
-  );
-}
+import { Command } from "./parts.tsx";
 
 /** Everything that is wrong right now, above the page it affects. */
 export function Notices() {
